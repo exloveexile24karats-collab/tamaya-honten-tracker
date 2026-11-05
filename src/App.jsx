@@ -134,7 +134,10 @@ import { storage } from "./storage";
 // v0.4.12: 「🎨 スプレッドシートに色付け」を共通設定の一番上に移動（ロック中でも使える。書き出すだけでデータは変えないため）。
 // v0.4.13: ピックアップの参考表示（PICKUP_RELIABILITY）を10/28の全11ページのバックテストで更新。北斗・乙女・VVV2・獣王・モンキー・VVVを追加。
 // v0.4.14: ページ（タブ）の並び順を変えられるように。共通設定（解除後）の「📑 ページの並び順」で▲▼、各ページの編集欄に「◀ 左へ／右へ ▶」。
-export const APP_VERSION = "0.4.14";
+// v0.4.15: 共通設定の⭐カードに「🔮 今週のおすすめ予想」。月曜〜前日の回され方（機種のいつも比）の順に並べ、✓でオススメ確定（weekRecommends に登録、もう一度で取り消し）。
+//   イベント対象の日・強い日は週平均から外し（対象機種はその日約4%多く回されるため）、🎯対象日を理由として表示。
+//   11/6の再検証：週の回され方上位20%→水〜日の勝率は前日までのデータだけだと+0.9〜1.2pt（以前の+3.5%は全期間の平均と比べていたため大きく出ていた）。
+export const APP_VERSION = "0.4.15";
 const UNLOCK_PIN = "5246";
 
 // ---- 保存キー（指示書 §4-4）----
@@ -1218,7 +1221,8 @@ export const PICKUP_RELIABILITY = {
 //   回され方＝log(機種の平均G ÷ その日の店全体の平均G) から、機種のいつもとその日の全体を差し引いたもの。
 //   予想日より前の同じ週の日だけで平均（月曜は前の週の情報を使わない）。上位20%＝hot・下位20%＝cold。
 export function weekStartOf2(d) { const x = new Date(d + "T00:00:00Z"); const k = (x.getUTCDay() + 6) % 7; x.setUTCDate(x.getUTCDate() - k); return x.toISOString().slice(0, 10); }
-export function buildWeekPlay(ovrByDate, resolve) {
+export function buildWeekPlay(ovrByDate, resolve, opts = {}) {
+  const skip = opts.skip || null; // v0.4.15：(日, 機種) が true の日は、その機種の週平均に入れない（イベント対象日・強い日など）
   const R = resolve || ((x) => x);
   const dates = Object.keys(ovrByDate || {}).sort();
   const gi = new Map(); // date -> Map(key -> value)
@@ -1237,13 +1241,14 @@ export function buildWeekPlay(ovrByDate, resolve) {
     const vals = [...m.values()]; const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
     m.forEach((v, k) => m.set(k, v - mean));
   });
-  const cache = new Map();
+  const cache = new Map(); const detail = new Map();
   const priorOf = (k, target) => {
     const ck = `${k}@${target}`;
     if (cache.has(ck)) return cache.get(ck);
     const ws = weekStartOf2(target); let t = 0, n = 0;
-    for (let x = ws; x < target; x = addDays(x, 1)) { const v = gi.get(x) && gi.get(x).get(k); if (v !== undefined) { t += v; n += 1; } }
+    for (let x = ws; x < target; x = addDays(x, 1)) { const v = gi.get(x) && gi.get(x).get(k); if (v !== undefined && !(skip && skip(x, k))) { t += v; n += 1; } }
     const out = n ? t / n : null;
+    detail.set(ck, n);
     cache.set(ck, out);
     return out;
   };
@@ -1253,7 +1258,10 @@ export function buildWeekPlay(ovrByDate, resolve) {
   all.sort((a, b) => a - b);
   const hi = all.length >= 50 ? quantile(all, 0.8) : null, lo = all.length >= 50 ? quantile(all, 0.2) : null;
   const level = (k, target) => { if (hi === null) return null; const p = priorOf(k, target); return p === null ? null : p >= hi ? "hot" : p <= lo ? "cold" : null; };
-  return { priorOf, level, hi, lo };
+  const daysOf = (k, target) => { priorOf(k, target); return detail.get(`${k}@${target}`) || 0; };
+  // 範囲 [from, to) のその機種の平均と日数（終わった週を日曜まで数える用）
+  const rangeOf = (k, from, to) => { let t = 0, n = 0; for (let x = from; x < to; x = addDays(x, 1)) { const v = gi.get(x) && gi.get(x).get(k); if (v !== undefined && !(skip && skip(x, k))) { t += v; n += 1; } } return { v: n ? t / n : null, n }; };
+  return { priorOf, level, hi, lo, daysOf, rangeOf };
 }
 export const SHUYAKU_MIN_N = 7;
 export const SHUYAKU_MIN_RATE = 0.8;
@@ -1800,6 +1808,9 @@ export default function App() {
   const gtypeOf = useCallback((mk) => gtypeOfEntry(gtypes[mk]), [gtypes]);
   const storeLevelFn = useMemo(() => buildStoreLevel(ovr).fn, [ovr]);
   const weekPlay = useMemo(() => buildWeekPlay(ovr, resolve), [ovr, resolve]);
+  // v0.4.15：オススメ予想用。イベント対象の日（3*3など）と強い日は、イベントのせいで回されるので週平均から外す
+  //   （10/28の実データ：対象機種はその日いつもより約4%多く回される）
+  const weekPlayRec = useMemo(() => buildWeekPlay(ovr, resolve, { skip: (d, k) => isStrong(d) || isTargetOn(d, k) }), [ovr, resolve, isStrong, isTargetOn]);
   const weekRecMap = kv[KEYS.weekRec] || KV_DEFAULTS[KEYS.weekRec];
   const weekRecFn = useCallback((k, d) => (weekRecMap[weekStartOf2(d)] || []).some((n) => resolve(n) === k), [weekRecMap, resolve]);
   const [recWeekDate, setRecWeekDate] = useState(todayStr());
@@ -1837,16 +1848,26 @@ export default function App() {
     return [...keys].map((k) => ({ key: k, name: displayNameOf[k], count: count[k] || 0 }))
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "ja"));
   }, [allDays, ovrDates, ovr, resolve, displayNameOf]);
-  // この週のデータから見た「よく回されている」機種（その週の、今日までに分かっている日で）
-  const recSuggest = useMemo(() => {
+  // v0.4.15：今週のおすすめ予想。その週の月曜〜前日（今日まで）で、機種のいつもより回されている順。
+  //   イベント対象の日・強い日はその機種の平均から外し、何があったかは理由として表示する。
+  const recPredict = useMemo(() => {
     const until = addDays(recWeek, 7);
     const target = until <= todayStr() ? until : addDays(todayStr(), 1);
-    const out = [];
     const keys = new Set();
-    Object.keys(ovr).forEach((d) => { if (d >= recWeek && d < target) ovr[d].modelRows.forEach((r) => { if (!r.isVariety && r.total >= 3) keys.add(resolve(r.name)); }); });
-    keys.forEach((k) => { const pv = weekPlay.priorOf(k, target); if (pv !== null && weekPlay.hi !== null && pv >= weekPlay.hi) out.push({ key: k, name: displayNameOf[k] || k, pct: Math.exp(pv) - 1 }); });
-    return out.sort((a, b) => b.pct - a.pct).filter((x) => !(weekRecMap[recWeek] || []).some((n) => resolve(n) === x.key));
-  }, [recWeek, ovr, resolve, weekPlay, displayNameOf, weekRecMap]);
+    const days = Object.keys(ovr).filter((d) => d >= recWeek && d < target).sort();
+    days.forEach((d) => ovr[d].modelRows.forEach((r) => { if (!r.isVariety && r.total >= 3) keys.add(resolve(r.name)); }));
+    const registered = new Set((weekRecMap[recWeek] || []).map((n) => resolve(n)));
+    const out = [];
+    keys.forEach((k) => {
+      const { v: pv, n } = weekPlayRec.rangeOf(k, recWeek, target);
+      const events = days.filter((d) => isTargetOn(d, k)).map((d) => `🎯${md(d)}対象`);
+      const strongs = days.filter((d) => isStrong(d)).length;
+      out.push({ key: k, name: displayNameOf[k] || k, pv, n, pct: pv === null ? null : Math.exp(pv) - 1, hot: pv !== null && weekPlayRec.hi !== null && pv >= weekPlayRec.hi, events, strongs, registered: registered.has(k) });
+    });
+    out.sort((a, b) => (b.pv ?? -9) - (a.pv ?? -9));
+    return { list: out, days: days.length, target, regCount: registered.size };
+  }, [recWeek, ovr, resolve, weekPlayRec, displayNameOf, weekRecMap, isTargetOn, isStrong]);
+  const [recShowAll, setRecShowAll] = useState(false);
   const knownModelNames = useMemo(() => {
     const set = new Set();
     allDays.forEach((d) => d.rows.forEach((r) => set.add(r.em)));
@@ -3329,12 +3350,31 @@ export default function App() {
 
               <div style={S.card}>
                 <div style={S.h}>⭐ 店のオススメ機種（1週間ごと・月曜から日曜）</div>
-                <div style={S.note}>店で見たその週のオススメ機種を登録します（何機種でも）。見通しに⭐で表示し、ピックアップの学習パターン「店のオススメ機種」にも入ります。日付を選ぶと、その日を含む週（月曜始まり）に登録されます。10/28の分析では、オススメっぽい週の機種は勝率がいつもより+3.5〜5%でした。</div>
+                <div style={S.note}>店で見たその週のオススメ機種を登録します（何機種でも）。見通しに⭐で表示し、ピックアップの学習パターン「店のオススメ機種」にも入ります。日付を選ぶと、その日を含む週（月曜始まり）に登録されます。※「よく回されている週の機種は勝率が上がる」は、前日までのデータだけで確かめ直すと +1ポイント前後（前半+0.6／後半+2.0）と小さめでした（11/6に再検証）。</div>
                 <input type="date" value={recWeekDate} onChange={(e) => setRecWeekDate(e.target.value || todayStr())} style={{ ...S.input, marginBottom: 6 }} />
                 <div style={{ fontSize: 12, color: "#c7cbd4", marginBottom: 8 }}>{md(recWeek)}（月）〜{md(addDays(recWeek, 6))}（日）の週</div>
-                {recSuggest.length > 0 && (
-                  <div style={{ fontSize: 11, color: "#8b93a3", marginBottom: 8, lineHeight: 1.8 }}>データから見たこの週の🔄よく回されている機種（タップで追加）：{recSuggest.map((x) => <button key={x.key} onClick={() => setWeekRec(recWeek, (l) => addUniqueName(l, x.name))} style={{ ...S.ghost, fontSize: 11, padding: "1px 7px", margin: "2px 4px 2px 0" }}>🔄 {x.name} +{Math.round(x.pct * 100)}%</button>)}</div>
-                )}
+                <div style={{ border: "1px solid #2a323f", borderRadius: 8, padding: "8px 8px 4px", marginBottom: 10 }}>
+                  <div style={{ fontSize: 13, color: "#e7e9ee", marginBottom: 4 }}>🔮 今週のおすすめ予想（データから）</div>
+                  <div style={{ fontSize: 11, color: "#8b93a3", lineHeight: 1.6, marginBottom: 6 }}>この週（月曜から、データが入っている{recPredict.days}日分）に、機種のいつもよりよく回されている順です。イベント対象の日（🎯）と強い日はイベントで回されるので計算から外しています。店で見て確かめたら <b style={{ color: "#9ece6a" }}>✓</b> を押すと「オススメ確定」になります（もう一度押すと取り消し）。✓のデータがたまると、どの見方がオススメを当てるか確かめられます。</div>
+                  {recPredict.list.length === 0 && <div style={{ fontSize: 12, color: "#5a6272", padding: "4px 0 8px" }}>この週のデータがまだありません（月曜の分が入ると出ます）。</div>}
+                  {(recShowAll ? recPredict.list : recPredict.list.filter((x, i) => i < 8 || x.registered)).map((x, i) => (
+                    <div key={x.key} style={{ display: "flex", alignItems: "center", gap: 6, padding: "5px 0", borderTop: i ? "1px solid #1f2630" : "none" }}>
+                      <span className="mono" style={{ width: 18, color: "#5a6272", fontSize: 11 }}>{i + 1}</span>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 13, color: x.registered ? "#f2d24b" : "#c7cbd4", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{x.registered ? "⭐ " : ""}{x.name}</div>
+                        <div style={{ fontSize: 11, color: "#8b93a3" }}>
+                          {x.pct === null ? <span>計算できる日なし</span> : <span style={{ color: x.hot ? "#f2a541" : x.pct >= 0 ? "#c7cbd4" : "#5a6272" }}>{x.hot ? "🔄 " : ""}いつもより{x.pct >= 0 ? "+" : ""}{Math.round(x.pct * 100)}%</span>}
+                          <span>（{x.n}日分）</span>
+                          {x.events.length > 0 && <span style={{ color: "#7aa2f7" }}>　{x.events.join("・")}</span>}
+                        </div>
+                      </div>
+                      <button aria-label={`${x.name}をオススメ確定`} onClick={() => setWeekRec(recWeek, (l) => x.registered ? l.filter((n) => resolve(n) !== x.key) : addUniqueName(l, x.name))}
+                        style={{ width: 40, height: 34, borderRadius: 8, border: `1px solid ${x.registered ? "#9ece6a" : "#3a4150"}`, background: x.registered ? "#9ece6a" : "transparent", color: x.registered ? "#12161d" : "#5a6272", fontSize: 18, fontWeight: 700, flexShrink: 0 }}>✓</button>
+                    </div>
+                  ))}
+                  {recPredict.list.length > 8 && <button onClick={() => setRecShowAll((v) => !v)} style={{ ...S.ghost, width: "100%", fontSize: 11, margin: "4px 0" }}>{recShowAll ? "上位8機種だけ表示" : `全${recPredict.list.length}機種を表示`}</button>}
+                </div>
+                <div style={{ fontSize: 11, color: "#8b93a3", marginBottom: 4 }}>一覧にない機種は、ここから追加できます：</div>
                 <ModelChips icon="⭐" options={modelOptions} resolve={resolve} names={weekRecMap[recWeek] || []} onAdd={(n) => setWeekRec(recWeek, (l) => addUniqueName(l, n))} onRemove={(n) => setWeekRec(recWeek, (l) => l.filter((x) => x !== n))} />
                 <Status s={recStatus} />
                 {Object.keys(weekRecMap).filter((w) => (weekRecMap[w] || []).length).sort().reverse().slice(0, 8).map((w) => (
