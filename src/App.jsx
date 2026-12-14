@@ -144,7 +144,9 @@ import { storage } from "./storage";
 //   ①予想勝率の台の点数の重み 0.0005→0.0001、ランクの境界を S≥56.5/A≥48/B≥43/C≥39/D≥33% に決め直し（同じ日・同じ機種の中の点数のAUCはどの期間も0.50。重み0〜0.0001でランクのAUCは同じか良い）。
 //   ②SAO2の🔍（前回の強い日の上位台）を外した（新期間9回：41% vs 40%で再現せず）。
 //   ③💪の説明を更新：北斗は新期間も強い日57%・初当たり+10%、吉宗は勝率は上がるが初当たりの差は新期間で消えた。
-export const APP_VERSION = "0.4.17";
+// v0.4.18: 12/15のイベント解析を反映。①今日の見通しのイベント欄に「🔥 全台系になりやすい機種」（zenFavorites、そのイベントの過去の全台系率の上位3機種）。
+//   8のつく日は前日までで1位を選ぶと勝率69%・全台系50%。②ゾロ目の日（勇者たまピー）に「🎲 ジャグラー系が上がる」の注意書き。
+export const APP_VERSION = "0.4.18";
 const UNLOCK_PIN = "5246";
 
 // ---- 保存キー（指示書 §4-4）----
@@ -1275,6 +1277,33 @@ export const SHUYAKU_MIN_N = 7;
 export const SHUYAKU_MIN_RATE = 0.8;
 export const SHUYAKU_MIN_AVG = 1000;
 // 主役機種：その日ほぼ全台が勝った機種（7台以上・8割以上が勝ち・1台平均+1000枚以上）
+// v0.4.18：全台系（4台以上・8割以上が勝ち・1台平均+500枚以上）。主役より少しゆるい定義（12/15解析で使ったもの）
+export const ZEN_MIN_N = 4, ZEN_MIN_RATE = 0.8, ZEN_MIN_AVG = 500;
+export const isZenRow = (r) => !r.isVariety && r.total >= ZEN_MIN_N && r.wins !== null && r.wins !== undefined && r.wins / r.total >= ZEN_MIN_RATE && (r.avgSada ?? -1e9) >= ZEN_MIN_AVG;
+// v0.4.18：イベントごとの「全台系になりやすい機種」。そのイベントの過去の全台系率を、全日の全台系率へ2回分寄せて順位を付ける
+//   12/15解析（前日までで予想）：8のつく日は1位の機種の勝率69%・全台系50%（18回、前半後半とも効く）。2のつく日は勝率60%・全台系17%（見通しとほぼ同じ）。
+export function zenFavorites({ ovr, dates, event, eventsOn, resolve, top = 3 }) {
+  const R = resolve || ((x) => x);
+  const all = {}, ev = {};
+  dates.forEach((d) => {
+    const on = eventsOn(d).includes(event);
+    (ovr[d].modelRows || []).forEach((r) => {
+      if (r.isVariety || !r.total || r.total < ZEN_MIN_N || r.wins === null || r.wins === undefined) return;
+      const k = R(r.name); const z = isZenRow(r) ? 1 : 0;
+      all[k] = all[k] || { z: 0, n: 0, name: r.name }; all[k].z += z; all[k].n += 1; all[k].name = r.name;
+      if (on) { ev[k] = ev[k] || { z: 0, n: 0 }; ev[k].z += z; ev[k].n += 1; }
+    });
+  });
+  const lastD = dates[dates.length - 1];
+  const nowKeys = new Set((ovr[lastD] ? ovr[lastD].modelRows : []).filter((r) => !r.isVariety && r.total >= ZEN_MIN_N).map((r) => R(r.name)));
+  const nEv = dates.filter((d) => eventsOn(d).includes(event)).length;
+  const list = Object.keys(ev).filter((k) => nowKeys.has(k) && ev[k].z > 0).map((k) => {
+    const a = all[k].n ? all[k].z / all[k].n : 0;
+    return { key: k, name: all[k].name, zen: ev[k].z, n: ev[k].n, score: (ev[k].z + a * 2) / (ev[k].n + 2) };
+  }).sort((x, y) => y.score - x.score).slice(0, top);
+  return { event, days: nEv, list };
+}
+export function isZoromeDay(d) { return d.slice(5, 7) === d.slice(8, 10); }
 export function shuyakuOf(day, resolve) {
   return (day.modelRows || []).filter((r) => !r.isVariety && r.total >= SHUYAKU_MIN_N && r.wins !== null && r.wins / r.total >= SHUYAKU_MIN_RATE && (r.avgSada ?? -1e9) >= SHUYAKU_MIN_AVG)
     .map((r) => ({ key: resolve(r.name), name: r.name, wins: r.wins, total: r.total, avg: r.avgSada }));
@@ -1457,7 +1486,10 @@ export function buildOutlook({ ovr, target, eventsOn, isTargetOn, resolve, weekP
   const shuyakuHistory = tEvents.map((E) => ({
     event: E,
     days: dates.filter((d) => eventsOn(d).includes(E)).map((d) => ({ date: d, list: shuyakuOf(ovr[d], R) })).reverse(),
+    zen: zenFavorites({ ovr, dates, event: E, eventsOn, resolve: R }),
   }));
+  // v0.4.18：ゾロ目の日（勇者たまピーの日）。過去の勇者たまピーの日の機種の上がり方
+  const zorome = isZoromeDay(target) || tEvents.some((e) => e.includes("勇者たまピー"));
   const shuyakuCount = {};
   const seenShu = new Set(); // 同じ日に2つのイベント（例：メガンダイ＋8のつく日）があっても1回と数える
   shuyakuHistory.forEach((h) => h.days.forEach((x) => x.list.forEach((s) => { const id = `${x.date}|${s.key}`; if (seenShu.has(id)) return; seenShu.add(id); shuyakuCount[s.key] = (shuyakuCount[s.key] || 0) + 1; })));
@@ -1569,7 +1601,7 @@ export function buildOutlook({ ovr, target, eventsOn, isTargetOn, resolve, weekP
     if (i + 1 < dates.length) { const r2 = ovr[dates[i + 1]].modelRows.find((x) => R(x.name) === R(r.name)); if (r2 && r2.total) { nDay2w += r2.wins || 0; nDay2t += r2.total; } }
   });
   const newMachine = nn >= 3 ? { models: nn, rate: nt ? nw / nt : null, avg: ns / nn, nextRate: nDay2t ? nDay2w / nDay2t : null } : null;
-  return { linear: linear ? { days: linear.days, rows: linear.rows, coef: linear.coef.slice(0, 6) } : null, strongTarget, rec: { lift: recLift, measured: recMeasured, days: recDays, registered: targetRec.size }, target, lastDate, events: tEvents, conds: conds.map((c, i) => ({ label: c.label, days: condDays[i].size })), models, shuyakuHistory, store, newMachine };
+  return { zorome, linear: linear ? { days: linear.days, rows: linear.rows, coef: linear.coef.slice(0, 6) } : null, strongTarget, rec: { lift: recLift, measured: recMeasured, days: recDays, registered: targetRec.size }, target, lastDate, events: tEvents, conds: conds.map((c, i) => ({ label: c.label, days: condDays[i].size })), models, shuyakuHistory, store, newMachine };
 }
 
 const EVENT_DELIMITER = "、";
@@ -3516,8 +3548,20 @@ export default function App() {
                       <b>🆕 新台の導入日</b>：過去{outlook.newMachine.models}機種の導入日は勝率 <b>{Math.round(outlook.newMachine.rate * 100)}%</b>・平均 <span className="mono">{fmtSigned(outlook.newMachine.avg)}</span>。翌日は勝率{outlook.newMachine.nextRate !== null ? Math.round(outlook.newMachine.nextRate * 100) : "―"}%に下がります（強いのは導入日だけ）。
                     </div>
                   )}
+                  {outlook.zorome && (
+                    <div style={{ background: "#12161d", border: "1px solid #7aa2f7", borderRadius: 6, padding: "8px 10px", marginBottom: 8, fontSize: 12, lineHeight: 1.6 }}>
+                      <b style={{ color: "#7aa2f7" }}>🎲 ゾロ目の日（勇者たまピー）</b>：勇者たまピーは毎月のゾロ目の日（6/6〜11/11）。過去6回はジャグラー系が上がりました（ジャグラーガールズ+20pt・SUミラクル+18pt・ミスター+11pt・ファンキー+10pt、機種のいつもとの差）。全台系は1日1.8機種（くじ引きの約4倍）。{outlook.events.some((e) => e.includes("勇者たまピー")) ? "" : "※この日はまだイベントに登録されていません。"}
+                    </div>
+                  )}
                   {outlook.shuyakuHistory.map((h) => (
                     <div key={h.event} style={{ background: "#12161d", border: "1px solid #2a323f", borderRadius: 6, padding: "8px 10px", marginBottom: 8, fontSize: 12, lineHeight: 1.6 }}>
+                      {h.zen && h.zen.days >= 3 && h.zen.list.length > 0 && (
+                        <div style={{ marginBottom: 6, paddingBottom: 6, borderBottom: "1px solid #2a323f" }}>
+                          <b style={{ color: "#f2a541" }}>🔥 「{h.event}」で全台系になりやすい機種</b>
+                          <div style={{ fontSize: 13 }}>{h.zen.list.map((x, i) => <span key={x.key} style={{ marginRight: 10, display: "inline-block" }}>{i + 1}. <b style={{ color: "#f2d24b" }}>{displayNameOf[x.key] || x.name}</b> <span className="mono" style={{ color: "#c7cbd4" }}>{x.zen}/{x.n}回</span></span>)}</div>
+                          <div style={{ fontSize: 11, color: "#8b93a3" }}>全台系＝{ZEN_MIN_N}台以上・8割以上が勝ち・平均+{ZEN_MIN_AVG}枚以上。{h.event.includes("8のつく日") ? "12/15の検証（前日までで予想）：8のつく日にこの1位を選ぶと勝率69%・全台系50%（18回、前半後半とも効く）。" : "参考（8のつく日以外は、見通しの順位とほぼ同じくらいしか当たっていません）。"}全台系はループせず、イベントごとにお気に入りの機種が決まっている形です。</div>
+                        </div>
+                      )}
                       <b>👑 「{h.event}」の過去の主役機種</b><span style={{ fontSize: 11, color: "#8b93a3" }}>（{SHUYAKU_MIN_N}台以上・8割以上が勝ち・平均+{SHUYAKU_MIN_AVG}枚以上）</span>
                       {h.days.length === 0 ? <div style={{ color: "#5a6272" }}>このイベントの過去の民レポはまだありません。</div> : h.days.slice(0, 8).map((x) => (
                         <div key={x.date} className="mono" style={{ fontSize: 11 }}>
