@@ -137,7 +137,14 @@ import { storage } from "./storage";
 // v0.4.15: 共通設定の⭐カードに「🔮 今週のおすすめ予想」。月曜〜前日の回され方（機種のいつも比）の順に並べ、✓でオススメ確定（weekRecommends に登録、もう一度で取り消し）。
 //   イベント対象の日・強い日は週平均から外し（対象機種はその日約4%多く回されるため）、🎯対象日を理由として表示。
 //   11/6の再検証：週の回され方上位20%→水〜日の勝率は前日までのデータだけだと+0.9〜1.2pt（以前の+3.5%は全期間の平均と比べていたため大きく出ていた）。
-export const APP_VERSION = "0.4.15";
+// v0.4.16: 新台開放の台番検出（指示書 12/8）。入れ替えの日から消えたままの台番を findNewMachineSlots で探し、
+//   新台開放の日だけ 🆕・S・予想勝率70%。共通設定に「🆕 新台開放」カード（開放待ちの間は台番だけ）、今日の見通しの一番上に別枠、
+//   スプレッドシートの書き出しにも S で入れる（重なったら新台を優先）。行数が直近14日の中央値×0.85未満の日（10/6・12/2など）は使わない。
+// v0.4.17: 12/14の解析（5/1〜12/13、10/27以降で答え合わせ）を反映。
+//   ①予想勝率の台の点数の重み 0.0005→0.0001、ランクの境界を S≥56.5/A≥48/B≥43/C≥39/D≥33% に決め直し（同じ日・同じ機種の中の点数のAUCはどの期間も0.50。重み0〜0.0001でランクのAUCは同じか良い）。
+//   ②SAO2の🔍（前回の強い日の上位台）を外した（新期間9回：41% vs 40%で再現せず）。
+//   ③💪の説明を更新：北斗は新期間も強い日57%・初当たり+10%、吉宗は勝率は上がるが初当たりの差は新期間で消えた。
+export const APP_VERSION = "0.4.17";
 const UNLOCK_PIN = "5246";
 
 // ---- 保存キー（指示書 §4-4）----
@@ -654,10 +661,11 @@ export const GRADE_BANDS = [
 // v0.4.6：ピックアップのランクを「予想勝率」で付ける（機種の今日の見通し＋台の点数×0.0005）。
 //   境目は5/23〜10/26のバックテストの分布（15/15/20/20/15/15%）から。全体で S61%〜E32%（台の点数だけだと S56%〜E33%）。
 export const PRED_GRADE_BANDS = [
-  { min: 0.62, grade: "S" }, { min: 0.50, grade: "A" }, { min: 0.44, grade: "B" },
-  { min: 0.39, grade: "C" }, { min: 0.31, grade: "D" }, { min: -Infinity, grade: "E" },
+  // v0.4.17：点数の重みを下げたのに合わせて、10/26までの割合（S8%・A15%・B16%・C18%・D28%・E15%）が同じになるように決め直し
+  { min: 0.565, grade: "S" }, { min: 0.48, grade: "A" }, { min: 0.43, grade: "B" },
+  { min: 0.39, grade: "C" }, { min: 0.33, grade: "D" }, { min: -Infinity, grade: "E" },
 ];
-export const PRED_PTS_WEIGHT = 0.0005;
+export const PRED_PTS_WEIGHT = 0.0001; // v0.4.17：0.0005→0.0001。台の点数は同じ日・同じ機種の中で当てられない（AUC 0.50、12/14解析）ので、並び順を決めるだけにする
 // 設定っぽさの初当たりにRBだけを使う機種（BBが出玉と連動する機種）
 export const SETLIKE_RB_ONLY = /カバネリ|モンキーターン|東京喰種/;
 // v0.4.9：AT機の設定の見込み（引き継ぎメモv2 §3。2026-05-01〜10-26の実測。半年ごとくらいに再計算）
@@ -1209,7 +1217,7 @@ export function buildStoreLevel(ovrByDate) {
 export const PICKUP_RELIABILITY = {
   // v0.4.13：10/28のバックテスト（全11ページ・前日までで予想・148日）で更新。（ ）は勝ち台の当て分け（AUC、0.5＝当てずっぽう）
   "L東京喰種": "喰種はランクによる勝率の差がほぼ出ていません（A38〜D40%、E30%。0.517）。台の点数で台を選ぶ力も無いので、Eを避ける程度に使ってください。強い日でも勝率は上がりません（強い日40%・普通41%）。",
-  "スロット ソードアート・オンラインⅡ": "SAO2はランクによる勝率の差が出ていません（A43〜E36%。0.530）。強い日は予想が高く出がち（予想46%→実際40%）。強い日は🔍（前回の強い日の上位台）を参考に。",
+  "スロット ソードアート・オンラインⅡ": "SAO2はランクによる勝率の差が出ていません（A43〜E36%。0.530）。強い日は予想が高く出がち（予想46%→実際40%）。12/14の解析（10/27以降）でもランクの効き目は0.505でした。",
   "スマスロモンキーターンV": "モンキーはランクによる勝率の差が小さめです（A43〜E37%。0.527）。",
   "Lパチスロ革命機ヴァルヴレイヴ": "VVVはランクによる勝率の差がほぼ出ていません（A41〜E36%。0.516）。",
   "Lパチスロ革命機ヴァルヴレイヴ2": "VVV2はランクの差が小さめです（A46%・B〜D38〜39%・E33%。0.527）。Eを避ける程度に使ってください。",
@@ -1281,8 +1289,8 @@ export const LIN_MIN_DATES = 45;
 //   スマスロ北斗の拳 +6.2%（+2〜+11%、前半+2.7／後半+12.7）、真打 吉宗 +5.2%（+2〜+8%、前半+6.2／後半+4.1）。
 //   カバネリ+1.7%・モンキー+1.6%・喰種+0.3%・北斗転生2 −0.8%は偶然と区別がつかない。
 export const STRONG_HIT_MODELS = [
-  { match: /^(?!.*転生).*北斗の拳/, label: "強い日は初当たり+6%（前半後半とも↑）" },
-  { match: /吉宗/, label: "強い日は初当たり+5%（前半後半とも↑）" },
+  { match: /^(?!.*転生).*北斗の拳/, label: "強い日は初当たり+10%・勝率57%（10/27以降も再現）" },
+  { match: /吉宗/, label: "強い日は勝率が上がる（初当たりの差は10/27以降は無し）" },
 ];     // 学習に使う日数がこれ未満なら使わない（旧見通しのまま）
 export const LIN_ALPHA = 10;
 export let LIN_MIN_N = 3;           // 学習に使う（日, 機種）の最少台数。v3は5台だが、見通しに並ぶ3〜4台の機種も同じ物差しにするため3（5台以上の予想は相関0.995で変わらない）
@@ -1376,6 +1384,48 @@ export function buildLinearOutlook({ ovr, target, eventsOn, isStrong, isTargetOn
 }
 
 // 見通しの本体。target＝見たい日（その日より前の民レポだけを使う）
+// v0.4.16：新台開放の台番検出（指示書 2026-12-08）。
+//   新台入れ替えの日（R）より前の「そろった日」直近3日の台番から、R〜予想日の前日の「そろった日」に一度も出てこない台番を新台とする。
+//   過去の検証：6/9・7/7・8/4は消えた台番と開放日の新台が全数一致、9/8は30台一致（開放日に961・966が追加）。
+//   新台は開放した日だけ強い（5回とも勝率65〜76%、平均+1300〜+4800枚。ほかの台は36〜53%）。2日目以降は普通に扱う。
+export const NEW_MACHINE_RATE = 0.70;      // 開放日の新台の予想勝率（過去5回の初日の平均がおよそ70%）
+export const NEW_MACHINE_COMPLETE = 0.85;  // 行数が直近14日の中央値×0.85以上の日だけ「そろった日」
+export function slotRangesText(nos) {
+  const a = [...new Set(nos)].sort((x, y) => x - y); const groups = [];
+  a.forEach((n) => { const g = groups[groups.length - 1]; if (g && n === g[1] + 1) g[1] = n; else groups.push([n, n]); });
+  const multi = groups.filter((g) => g[1] > g[0]), single = groups.filter((g) => g[1] === g[0]);
+  return [...multi.map((g) => `${g[0]}〜${g[1]}`), ...single.map((g) => `${g[0]}`)].join("・");
+}
+export function completeDays(days) { // days: 日付順 [{date, rows}]
+  const out = new Set();
+  days.forEach((d, i) => {
+    const prev = days.slice(Math.max(0, i - 14), i).map((x) => x.rows.length).sort((a, b) => a - b);
+    const med = prev.length ? prev[Math.floor((prev.length - 1) / 2)] : 0;
+    if (!prev.length || d.rows.length >= med * NEW_MACHINE_COMPLETE) out.add(d.date);
+  });
+  return out;
+}
+export function findNewMachineSlots({ days, target, eventsOn }) {
+  const empty = { replaceDate: null, slots: [], ranges: "", prevModels: {}, openDate: null, status: "none" };
+  const has = (d, w) => eventsOn(d).some((e) => e.includes(w));
+  const evDates = [...new Set([...days.map((d) => d.date), target])].sort();
+  const R = [...days.map((d) => d.date)].filter((d) => d <= target && has(d, "新台入れ替え")).pop();
+  if (!R) return empty;
+  // R〜予想日の前日に「新台開放」があれば、その開放はもう終わっている
+  if (days.some((d) => d.date >= R && d.date < target && has(d.date, "新台開放"))) return { ...empty, replaceDate: R, status: "done" };
+  const full = completeDays(days);
+  const okDays = days.filter((d) => full.has(d.date));
+  const before = okDays.filter((d) => d.date < R).slice(-3);
+  const after = okDays.filter((d) => d.date >= R && d.date < target);
+  if (!before.length || !after.length) return { ...empty, replaceDate: R, status: "unknown" };
+  const seenAfter = new Set(after.flatMap((d) => d.rows.map((r) => r.no)));
+  const prevModels = {};
+  before.forEach((d) => d.rows.forEach((r) => { if (!seenAfter.has(r.no)) prevModels[r.no] = r.em || r.model || ""; }));
+  const slots = Object.keys(prevModels).map(Number).sort((a, b) => a - b);
+  const openDate = has(target, "新台開放") ? target : (evDates.find((d) => d > target && has(d, "新台開放")) || null);
+  return { replaceDate: R, slots, ranges: slotRangesText(slots), prevModels, openDate, status: slots.length ? (openDate === target ? "open" : "waiting") : "none", before: before.map((d) => d.date), after: after.map((d) => d.date) };
+}
+
 export function buildOutlook({ ovr, target, eventsOn, isTargetOn, resolve, weekPlay, weekRecMap, isStrong }) {
   const dates = Object.keys(ovr || {}).filter((d) => d < target).sort();
   if (dates.length < 10) return null;
@@ -2517,20 +2567,22 @@ export default function App() {
       if (o) { it.modelEst = o.est; it.pred = o.est + PRED_PTS_WEIGHT * it.points; it.grade = predToGrade(it.pred); } else { it.modelEst = null; it.pred = null; }
     });
     pick.list.sort((a, b) => (b.pred ?? -1) - (a.pred ?? -1) || b.points - a.points || a.no - b.no);
-    // v0.4.9：SAO2の追跡中の候補（引き継ぎメモv2 §2）。強い日の予想で、前回の強い日に機種内で差枚上位1/4だった台に印（ランクは変えない）
-    if (pick.target && isStrong(pick.target)) {
-      const lastStrongDi = (() => { for (let di = ctx.dates.length - 1; di >= 0; di--) if (isStrong(ctx.dates[di])) return di; return -1; })();
-      if (lastStrongDi >= 0) {
-        const byModel = new Map();
-        ctx.machines.forEach((mm) => { if (!/ソードアート/.test(mm.model)) return; const r = mm.recs.find((x) => x.di === lastStrongDi); if (r && r.s !== null && r.s !== undefined) { if (!byModel.has(mm.modelKey)) byModel.set(mm.modelKey, []); byModel.get(mm.modelKey).push({ key: mm.key, s: r.s }); } });
-        const top = new Set();
-        byModel.forEach((l) => { const sorted = [...l].sort((a, b) => b.s - a.s); sorted.slice(0, Math.max(1, Math.round(l.length / 4))).forEach((x) => top.add(x.key)); });
-        pick.list.forEach((it) => { if (top.has(it.key)) it.saoPrevStrongTop = ctx.dates[lastStrongDi]; });
-      }
-    }
+    // v0.4.17：SAO2の🔍（前回の強い日の上位台）は、10/27以降の強い日9回で再現しなかったので外した（12/14解析）
     return { ctx, learned, pick };
   }, [outlookCache, profileByKey, gtypeOf, eventsOn, isStrong, isSemi, targetsOn, closedSet, noDataSet, skipTargetSet, storeLevelFn, weekPlay, weekRecFn, ovr, isTargetOn, resolve, weekRecMap]);
   const engine = useMemo(() => runEngine(pageDays), [pageDays, runEngine]);
+  const [outlookDate, setOutlookDate] = useState("");
+  const defaultOutlookDate = useMemo(() => (ovrDates.length ? nextOpenDate(ovrDates[ovrDates.length - 1], closedSet, noDataSet) : todayStr()), [ovrDates, closedSet, noDataSet]);
+  const effOutlookDate = outlookDate || defaultOutlookDate;
+  // v0.4.16：新台開放の台番（予想日ごとに計算して使い回す）
+  const newMachineCache = useMemo(() => new Map(), [allDays, eventsOn]);
+  const newMachineFor = useCallback((t) => {
+    if (!t || !allDays.length) return null;
+    if (!newMachineCache.has(t)) { let r = null; try { r = findNewMachineSlots({ days: allDays, target: t, eventsOn }); } catch (e) { r = null; } newMachineCache.set(t, r); }
+    return newMachineCache.get(t);
+  }, [newMachineCache, allDays, eventsOn]);
+  const newMachineNow = useMemo(() => newMachineFor(defaultOutlookDate), [newMachineFor, defaultOutlookDate]);
+  const newMachineOutlook = useMemo(() => (viewMode === "overall" ? newMachineFor(effOutlookDate) : null), [viewMode, newMachineFor, effOutlookDate]);
   // v0.4.11：全ページのランクを書き出す（スプレッドシートの配置図に色をつける用）
   const [rankExport, setRankExport] = useState(null);
   const [rankCopyMsg, setRankCopyMsg] = useState("");
@@ -2543,13 +2595,21 @@ export default function App() {
       if (eng.pick.target) target = target && target > eng.pick.target ? target : eng.pick.target;
       eng.pick.list.forEach((it) => { if (!it.grade || seen.has(it.no)) return; seen.set(it.no, { no: it.no, grade: it.grade, pred: it.pred, model: (eng.ctx.machines.get(it.key) || {}).model || pg.name, page: pg.name }); });
     });
+    // v0.4.16：新台開放の日は、新台の台番を S・70%・「🆕新台」で入れる（重なったら新台を優先）
+    let nmInfo = null;
+    const nmT = [target, defaultOutlookDate].find((t) => { const r = newMachineFor(t); return r && r.status === "open"; });
+    if (nmT) {
+      const nm = newMachineFor(nmT);
+      nm.slots.forEach((no) => seen.set(no, { no, grade: "S", pred: NEW_MACHINE_RATE, model: "🆕新台", page: "新台" }));
+      nmInfo = { date: nmT, n: nm.slots.length };
+    }
     const rows = [...seen.values()].sort((a, b) => a.no - b.no);
     const count = {}; rows.forEach((r) => { count[r.grade] = (count[r.grade] || 0) + 1; });
     const text = [["台番", "ランク", "予想勝率", "機種", `予想日 ${target}`].join("\t"), ...rows.map((r) => [r.no, r.grade, r.pred === null || r.pred === undefined ? "" : `${Math.round(r.pred * 100)}%`, r.model, ""].join("\t"))].join("\n");
-    setRankExport({ text, target, n: rows.length, count, pages: pages.length });
+    setRankExport({ text, target, n: rows.length, count, pages: pages.length, nmInfo });
     setRankCopyMsg("");
     setRankBusy(false);
-  }, [pages, runEngine, pageDaysOf]);
+  }, [pages, runEngine, pageDaysOf, newMachineFor, defaultOutlookDate]);
   const copyText = useCallback(async (t, label) => {
     try { await navigator.clipboard.writeText(t); setRankCopyMsg(`${label}をコピーしました`); }
     catch (e) { setRankCopyMsg("コピーできませんでした。下の欄を長押しして全選択→コピーしてください"); }
@@ -2794,9 +2854,6 @@ export default function App() {
     }).reverse();
   }, [ovrDates, ovrGridEventFilter, eventsOn]);
   // ---- 今日の見通し（v0.4.0）----
-  const [outlookDate, setOutlookDate] = useState("");
-  const defaultOutlookDate = useMemo(() => (ovrDates.length ? nextOpenDate(ovrDates[ovrDates.length - 1], closedSet, noDataSet) : todayStr()), [ovrDates, closedSet, noDataSet]);
-  const effOutlookDate = outlookDate || defaultOutlookDate;
   const [outlookAll, setOutlookAll] = useState(false);
   const [noonModel, setNoonModel] = useState(0);
   const [noonG, setNoonG] = useState("");
@@ -3033,10 +3090,24 @@ export default function App() {
               {rankCopyMsg && <div style={{ fontSize: 12, color: "#9ece6a", marginBottom: 6 }}>{rankCopyMsg}</div>}
               {rankExport && (
                 <div>
-                  <div style={{ fontSize: 12, color: "#c7cbd4", marginBottom: 6 }}>予想日 {rankExport.target}：{rankExport.n}台（{["S", "A", "B", "C", "D", "E"].filter((g) => rankExport.count[g]).map((g) => <span key={g} style={{ color: GRADE_COLORS[g], marginRight: 6 }}>{g}{rankExport.count[g]}</span>)}）</div>
+                  <div style={{ fontSize: 12, color: "#c7cbd4", marginBottom: 6 }}>予想日 {rankExport.target}：{rankExport.n}台（{["S", "A", "B", "C", "D", "E"].filter((g) => rankExport.count[g]).map((g) => <span key={g} style={{ color: GRADE_COLORS[g], marginRight: 6 }}>{g}{rankExport.count[g]}</span>)}）{rankExport.nmInfo && <span style={{ color: "#f2a541" }}>　🆕新台{rankExport.nmInfo.n}台（{md(rankExport.nmInfo.date)}開放）をSで含む</span>}</div>
                   <textarea readOnly value={rankExport.text} onFocus={(e) => e.target.select()} style={{ width: "100%", boxSizing: "border-box", height: 90, fontSize: 11, background: "#12161d", color: "#c7cbd4", border: "1px solid #2a323f", borderRadius: 6, fontFamily: "monospace" }} />
                 </div>
               )}
+            </div>
+          )}
+          {newMachineNow && (newMachineNow.status === "open" || newMachineNow.status === "waiting") && (
+            <div style={{ ...S.card, borderColor: "#f2a541" }}>
+              <div style={S.h}>🆕 新台開放{newMachineNow.status === "waiting" ? (newMachineNow.openDate ? `（${md(newMachineNow.openDate)}開放予定）` : "（入れ替え待ち・開放日未登録）") : ""}</div>
+              <div style={{ fontSize: 14, color: "#e7e9ee", margin: "4px 0 6px", lineHeight: 1.6 }}>
+                {md(newMachineNow.replaceDate)}入れ替え → {newMachineNow.status === "open" ? <b style={{ color: "#f2a541" }}>{md(defaultOutlookDate)}（{WD[weekdayOf(defaultOutlookDate)]}）開放</b> : newMachineNow.openDate ? `${md(newMachineNow.openDate)}開放` : "開放日は未登録"}：<b>{newMachineNow.slots.length}台</b>
+              </div>
+              <div className="mono" style={{ fontSize: 13, color: "#f2d24b", background: "#12161d", border: "1px solid #2a323f", borderRadius: 6, padding: "6px 8px", wordBreak: "break-all", marginBottom: 6 }}>{newMachineNow.ranges}</div>
+              <div style={{ fontSize: 11, color: "#8b93a3", lineHeight: 1.6 }}>
+                前にあった機種：{[...new Set(Object.values(newMachineNow.prevModels))].map((m) => displayNameOf[resolve(m)] || m).join("・")}<br />
+                {newMachineNow.status === "open" ? "今日はこの台番をすべて S（予想勝率70%）・🆕にします（スプレッドシートの書き出しにも入ります）。" : "開放の日になると、この台番を S・🆕にします（今はランクを変えていません）。"}<br />
+                根拠：過去5回の初日は勝率65〜76%、平均+1300〜+4800枚（ほかの台は36〜53%）。強いのは初日だけで、2日目以降は普通に扱います。台番は「入れ替えの日から消えたままの番号」です（{newMachineNow.before.map(md).join("・")} にあって {newMachineNow.after.map(md).join("・")} に無い）。
+              </div>
             </div>
           )}
           {!unlocked ? (
@@ -3422,6 +3493,13 @@ export default function App() {
               </div>
               {closedSet.has(effOutlookDate) && <div style={{ fontSize: 12, color: "#e5697a", marginBottom: 8 }}>この日は店休日です。</div>}
               {!eventsOn(effOutlookDate).length && <div style={{ fontSize: 11, color: "#8b93a3", marginBottom: 8 }}>※イベントがある日は、先に「共通設定」でその日のイベント（と対象機種）を登録すると見通しに反映されます。</div>}
+              {newMachineOutlook && newMachineOutlook.status === "open" && (
+                <div style={{ background: "#2a1f0e", border: "1px solid #f2a541", borderRadius: 6, padding: "8px 10px", marginBottom: 8, fontSize: 12, lineHeight: 1.6 }}>
+                  <div style={{ fontSize: 14 }}><b style={{ color: "#f2a541" }}>🆕 新台（{newMachineOutlook.slots.length}台）</b>　<span style={{ color: GRADE_COLORS.S, fontWeight: 700 }}>S</span>　見通し <b>70%</b></div>
+                  <div className="mono" style={{ color: "#f2d24b", wordBreak: "break-all" }}>{newMachineOutlook.ranges}</div>
+                  <div style={{ fontSize: 11, color: "#8b93a3" }}>{md(newMachineOutlook.replaceDate)}入れ替えで消えた台番。過去5回の初日は勝率65〜76%（ほかの台36〜53%）。新台開放の日は、下の1位の機種より新台を優先してください（学習モデルの外の上乗せ）。</div>
+                </div>
+              )}
               {!outlook ? <div style={{ fontSize: 12, color: "#5a6272" }}>民レポが10日分以上たまると表示されます。</div> : (
                 <>
                   {outlook.store.level && (
@@ -3905,7 +3983,7 @@ export default function App() {
                     <div style={{ ...S.h, fontSize: 14 }}>{pickTitle}</div>
                     <div style={S.note}>
                       {engine.pick.lastDate}までのデータで予想。過去の「パターンに当てはまった台の、予想日（データの次の営業日）の☆〇率 − 全体の☆〇率（基準{engine.learned.base !== null ? `${(engine.learned.base * 100).toFixed(1)}%` : "―"}）」を点数にして合計しています。学習済みパターン{engine.learned.weights.size}件（データ{engine.ctx.dates.length}日・サンプル数15未満のパターンは使いません）。
-                      「前日」＝データの最後の日、「予想日」＝予想する日。[日]＝その日・機種の材料（同じ日の台は全部同じ）、[台]＝その台の材料。ランクは「予想勝率」＝今日の機種の見通し（全体データの🔮と同じ）＋台の点数×0.05%で付けます：S≥62% / A≥50% / B≥44% / C≥39% / D≥31% / E（v0.4.6。バックテストで全体 S61%〜E32%）。機種の見通しが出ない時は台の点数だけ（S≥100 / A≥60 / B≥-10 / C≥-60 / D≥-100）。
+                      「前日」＝データの最後の日、「予想日」＝予想する日。[日]＝その日・機種の材料（同じ日の台は全部同じ）、[台]＝その台の材料。ランクは「予想勝率」＝今日の機種の見通し（全体データの🔮と同じ）＋台の点数×0.01%で付けます（台の点数は同じ機種の中の並び順を決める程度。12/14の解析で、点数で同じ機種の中の台を当てる力は無かったため）：S≥56.5% / A≥48% / B≥43% / C≥39% / D≥33% / E（v0.4.17。10/27以降のバックテストで S60%・A55%・B42%・C40%・D36%・E31%）。機種の見通しが出ない時は台の点数だけ（S≥100 / A≥60 / B≥-10 / C≥-60 / D≥-100）。
                     </div>
                     {(() => { const hit = Object.keys(PICKUP_RELIABILITY).filter((n) => pageNameKeys.has(resolve(n))).map((n) => PICKUP_RELIABILITY[n]); return hit.length ? <div style={{ fontSize: 12, color: "#e8b34c", background: "rgba(232,179,76,0.08)", border: "1px solid #5a4a2a", borderRadius: 6, padding: "7px 9px", marginBottom: 10, lineHeight: 1.6 }}>⚠️ 参考表示：{hit.join(" ")}</div> : null; })()}
                     {engine.learned.weights.size === 0 && <div style={{ fontSize: 12, color: "#e8b34c", marginBottom: 10 }}>データ蓄積中です。サンプル数がそろったパターンから順に点数が付きます（それまでは全台0pt）。</div>}
@@ -3919,7 +3997,6 @@ export default function App() {
                             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                               <span className="mono" style={{ width: 22, height: 22, lineHeight: "22px", textAlign: "center", borderRadius: "50%", fontWeight: 800, color: "#12161d", background: GRADE_COLORS[p.grade] }}>{p.grade}</span>
                               <span className="mono" style={{ fontWeight: 700, color: "#e8b34c" }}>{machineLabel(m)}</span>
-                              {p.saoPrevStrongTop && <span style={{ fontSize: 11, color: "#bb9af7", border: "1px solid #4a3a6a", borderRadius: 999, padding: "1px 8px" }} title="SAO2だけ前半・後半とも『前回の強い日の上位→次の強い日も良い』向き（AUC 0.58）。まだ確定ではないので追跡中">🔍前回の強い日（{md(p.saoPrevStrongTop)}）上位1/4・追跡中</span>}
                               {p.targetEvents && p.targetEvents.length > 0 && <span style={{ fontSize: 11, fontWeight: 700, color: "#12161d", background: "#e8b34c", borderRadius: 999, padding: "1px 8px" }}>🎯 {p.targetEvents.join("、")}の対象</span>}
                               {p.pred !== null && p.pred !== undefined && <span className="mono" style={{ fontSize: 12, fontWeight: 700, color: "#e7e9ee" }}>予想勝率 {Math.round(p.pred * 100)}%</span>}
                               <span className="mono" style={{ fontSize: 12, fontWeight: 700, color: p.points >= 0 ? "#9ece6a" : "#e5697a" }}>{p.points >= 0 ? "+" : ""}{p.points.toFixed(1)}pt</span>
