@@ -162,7 +162,12 @@ import { storage } from "./storage";
 //   ③見通しの⚡1台爆裂型、「昨日AT寄り→ジャグラーの強いイベント」の1行メモ
 //   ④共通設定の色付けスクリプトを、持ち主が使っている「ランク × 自分の予想」版（SS・狙い対応）に差し替え
 //   入れなかったもの：隠れ週オススメ上位15%の+2.5pt（10/27以降は−0.7pt）、強い日AT C/D/Eの+2.0pt（勝率のAUCが変わらない）、薄勝ちベース型（+1.2ptで偶然の範囲）、沖ドキ系の本命・後回し（偶然の範囲）
-export const APP_VERSION = "0.4.22";
+// v0.4.23: グラビ第9〜11弾（12/17）を12/17エクスポートで手元確認して入れた。
+//   ①★本命に「3*3隣スライド」（AT＋ジャグラー）、▽後回しに「今月出しすぎ」（AT）。強い日の列角の機種端は🎯印だけ（★にすると偶然の範囲）
+//   ②見通しのメモ：🟢狙える／🔴回収気味の低抽選日、ジャグラーを狙う弱いイベント、強い日×昨日ジャグラー大きく出た
+//   ③抽選が少ない日だけ、今週よく回されている上位15%（✓なし）に🔥
+//   入れなかったもの：低抽選日のSAO2注意（強い日も−438枚で、差が期間でそろわない）、月間の粗利ペースのメモ（7か月だけで確かめられない）
+export const APP_VERSION = "0.4.23";
 const UNLOCK_PIN = "5246";
 
 // ---- 保存キー（指示書 §4-4）----
@@ -1136,6 +1141,25 @@ export function ssConditionsFor({ ovr, target, eventsOn, resolve }) {
 //   AT（SAO2除く）★前3日粘られ凹み／▽前7日1位・前5日好調・昨日高設定・昨日高RB不発：★+1.1pt／▽−0.5pt（★−▽ +1.7pt、+0.6〜+2.8）
 //   ジャグラー ★6連敗以上 +3.4pt／▽昨日の相対誤爆・マイジャグVの前7日凹み×高稼働 −2.7pt
 //   指示書から変えたところ：ジャグラーの★は4連敗→6連敗（4〜5連敗は−0.9pt）。AT★の「4連敗」「前5日粘られ凹み」は入れない（+0.3／+0.8pt）。沖ドキ系は差が偶然の範囲（★−▽ +2.0pt、−1.1〜+5.0）なので付けない
+// v0.4.23（グラビ第9〜11弾、12/17エクスポートで手元確認。同じ日・同じ機種の平均との差）
+//   ★3*3隣スライド（AT＋ジャグラー）：日ごと +2.9pt（95%範囲 +0.6〜+5.4、21日、前+0.6/中+5.1/新+3.5）。v0.4.22で★でなかった台だけでも +3.0pt
+//   ▽今月出しすぎ（AT、10日以降・今月7日以上・今月の差枚が機種内上位1/4）：v0.4.22で無印だった台は −2.6pt（−4.2〜−0.9、前−1.5/中−4.3/新−1.5）
+//   強い日の列角の機種端は全体 +4.2pt だが、v0.4.22で★でなかった台だけだと +2.5pt（−2.3〜+7.5）で偶然の範囲 → ★にせず🎯印だけ
+//   合わせると★−▽（日ごと）：AT +2.9→+3.0pt、ジャグラー +8.0→+8.5pt
+export function tamayaRowLayout(dai) {
+  const d = Number(dai);
+  if (d >= 727 && d <= 1034) {
+    const r = Math.floor((d - 727) / 22), off = (d - 727) % 22, pos = r % 2 === 0 ? off : 21 - off, start = 727 + r * 22;
+    const at = (q) => (q >= 0 && q < 22 ? start + (r % 2 === 0 ? q : 21 - q) : null);
+    return { rowId: r, pos, isRowEdge: pos === 0 || pos === 21, leftDai: at(pos - 1), rightDai: at(pos + 1) };
+  }
+  const line = (a, n, id) => { const i = d - a; return { rowId: id, pos: i, isRowEdge: i === 0 || i === n - 1, leftDai: i > 0 ? d - 1 : null, rightDai: i < n - 1 ? d + 1 : null }; };
+  if (d >= 1035 && d <= 1058) return line(1035, 24, 100);
+  if (d >= 1059 && d <= 1073) return line(1059, 15, 101);
+  if (d >= 529 && d <= 594) { const k = Math.floor((d - 529) / 22); return line(529 + k * 22, 22, 102 + k); }
+  if (d >= 658 && d <= 687) return line(658, 30, 105);
+  return { rowId: -1, pos: -1, isRowEdge: false, leftDai: null, rightDai: null };
+}
 export function cleanLikeForTier(r, modelName, baseRb) {
   if (!r || !(r.g > 0) || r.s === null || r.s === undefined || r.src === "m") return null;
   const f = fingerprintOf(r, modelName); if (f) return f;
@@ -1155,14 +1179,16 @@ export function computeSeatTier(x) {
   }
   if (x.cat === "at") {
     if (has(x.rk_s3) && has(x.rk_g3) && x.rk_s3 <= 0.25 && x.rk_g3 >= 0.67) return { tier: "star", label: "★本命", reason: "前3日粘られ凹み" };
+    if (x.is33Slide) return { tier: "star", label: "★本命", reason: "3*3隣スライド" };
     const hot5 = has(x.rk_s5) && x.rk_s5 > 0.75;
     const sue = x.same1 && x.p1clean === "clean";
     const rbL = x.same1 && has(x.rk_p1rb) && x.rk_p1rb > 0.75 && x.p1 && x.p1.s <= 0 && (x.p1.g || 0) >= 2000;
-    if (x.top1_s7 || hot5 || sue || rbL) return { tier: "back", label: "▽後回し", reason: x.top1_s7 ? "前7日1位" : sue ? "昨日高設定っぽい" : rbL ? "昨日高RB不発" : "前5日好調" };
+    if (x.top1_s7 || hot5 || sue || rbL || x.isMtdHot) return { tier: "back", label: "▽後回し", reason: x.top1_s7 ? "前7日1位" : sue ? "昨日高設定っぽい" : rbL ? "昨日高RB不発" : hot5 ? "前5日好調" : "今月出しすぎ" };
     return none;
   }
   if (x.cat === "jug") {
     if ((x.lose || 0) >= 6) return { tier: "star", label: "★本命", reason: `${x.lose}連敗` };
+    if (x.is33Slide) return { tier: "star", label: "★本命", reason: "3*3隣スライド" };
     const relLucky = x.same1 && x.p1 && x.p1.s > 0 && (x.p1.g || 0) >= 2500 && has(x.rk_p1bb) && x.rk_p1bb > 0.75 && has(x.rk_p1rb) && x.rk_p1rb <= 0.5;
     const mj5Cold7 = /マイジャグラーV(?!I)/.test(x.model || "") && !/Ⅵ/.test(x.model || "") && has(x.rk_s7) && has(x.rk_g7) && x.rk_s7 <= 0.25 && x.rk_g7 >= 0.67;
     if (relLucky || mj5Cold7) return { tier: "back", label: "▽後回し", reason: relLucky ? "昨日BB偏りの勝ち" : "前7日凹み×高稼働" };
@@ -1218,7 +1244,8 @@ export function scoreSymbolPickupToday(ctx, learned, closedSet, noDataSet) {
     const p1 = okr.length && okr[okr.length - 1].di === lastDi ? okr[okr.length - 1] : null;
     list.push({ key: m.key, no: m.no, model: m.model, modelKey: m.modelKey, targetEvents: tg, points, grade: symbolPointsToGrade(points), items, lastSym: m.recs[i].sym, lastExp: m.recs[i].exp, slump3, career,
       s1: p1 ? p1.s : null, g1: p1 ? p1.g : null, p1, s3: sumK(3, (r) => r.s), g3: sumK(3, (r) => r.g), s5: sumK(5, (r) => r.s), g5: sumK(5, (r) => r.g), s7: sumK(7, (r) => r.s), g7: sumK(7, (r) => r.g), lose,
-      same1: !!(p1 && target && dayGap(p1.date, target) <= 3), p1bb: p1 ? p1.bb ?? null : null, p1rb: p1 ? p1.rb ?? null : null });
+      same1: !!(p1 && target && dayGap(p1.date, target) <= 3), p1bb: p1 ? p1.bb ?? null : null, p1rb: p1 ? p1.rb ?? null : null,
+      mtd: (() => { if (!target || parseInt(target.slice(8, 10), 10) < 10) return null; const ym = target.slice(0, 7); const xs = okr.filter((r) => r.date && r.date.slice(0, 7) === ym && r.date < target); return xs.length >= 7 ? xs.reduce((a, r) => a + r.s, 0) : null; })() });
   });
   // v0.4.19：同じ機種の中での位置付け。前3日の凹み（下位1/4）・好調（上位1/4）と、通算成績の機種内1位
   //   12/15解析：同じ機種の中で前3日の凹み下位1/4は勝率41.2%・大勝ち21.2%・平均+33枚、上位1/4は39.0%・18.9%・−34枚（AUC 0.517、前半後半とも同じ向き）。
@@ -1228,7 +1255,7 @@ export function scoreSymbolPickupToday(ctx, learned, closedSet, noDataSet) {
   const baseRbOf = (mk) => { const a = rbAgg.get(mk); return a && a[1] ? a[0] / a[1] : null; };
   byM.forEach((xs) => {
     // v0.4.21：同じ機種の中での順位（0〜1。4台以上の時だけ）
-    ["s1", "g1", "s3", "g3", "s5", "g5", "s7", "g7", "p1bb", "p1rb"].forEach((c) => {
+    ["s1", "g1", "s3", "g3", "s5", "g5", "s7", "g7", "p1bb", "p1rb", "mtd"].forEach((c) => {
       const v = xs.filter((x) => x[c] !== null && x[c] !== undefined);
       if (v.length < 4) return;
       [...v].sort((a, b) => a[c] - b[c] || a.no - b.no).forEach((x, k) => { x[`rk_${c}`] = (k + 0.5) / v.length; });
@@ -1247,6 +1274,19 @@ export function scoreSymbolPickupToday(ctx, learned, closedSet, noDataSet) {
       if (cat === "jug" && x.p1 && x.p1.g >= 3000 && (x.p1.rb ?? 0) / x.p1.g <= 1 / 380 && x.p1.s >= 1000) x.badges.push("昨日誤爆");
       if (cat === "at" && !sao && x.rk_g1 !== undefined && x.rk_s1 !== undefined && x.rk_g1 <= 0.5 && x.rk_s1 > 0.5) x.badges.push("即ヤメ勝");
       x.p1clean = x.same1 && x.p1 ? cleanLikeForTier(x.p1, x.model, baseRbOf(x.modelKey)) : null;
+    });
+    // v0.4.23：3*3の日の「昨日高設定っぽい台の同じ列の両隣」と、強い日の「列の角にある機種の端の台」
+    const tEvs = target && ctx.eventsOn ? ctx.eventsOn(target) : [];
+    const is33 = tEvs.includes("3*3"), is82 = tEvs.includes("8のつく日") || tEvs.includes("2のつく日");
+    const byNo = new Map(xs.map((x) => [x.no, x]));
+    const nos = xs.map((x) => x.no); const minNo = Math.min(...nos), maxNo = Math.max(...nos);
+    xs.forEach((x) => {
+      const L = tamayaRowLayout(x.no);
+      const sue = (y) => !!(y && y.same1 && y.p1clean === "clean");
+      x.is33Slide = is33 && xs.length >= 4 && !sue(x) && (sue(byNo.get(L.leftDai)) || sue(byNo.get(L.rightDai)));
+      x.is82CornerEnd = is82 && xs.length >= 4 && (x.no === minNo || x.no === maxNo) && L.isRowEdge;
+      x.isMtdHot = x.rk_mtd !== undefined && x.rk_mtd > 0.75;
+      if (x.is82CornerEnd && (x.cat === "at" || x.cat === "jug") && !x.sao) x.badges.push("強日列角端");
       x.seat = computeSeatTier(x);
     });
     const cs = xs.filter((x) => x.career && x.career.n >= CAREER_MIN_DAYS);
@@ -1781,11 +1821,23 @@ export function findNewMachineSlots({ days, target, eventsOn }) {
 //   月初1〜5日 41.0%（27日）／月末26日〜 36.4%（29日）／土日 40.6%（54日、平日37.3%）／弱いイベントだけの重なり 33.0%（3日）
 export const WEAK_EVENTS = ["めじるしチャーム", "アクスタ", "狂炎", "ファン感"];
 export const JUG_EVENTS = ["3*3", "玉ピーカード", "アクキー", "勇者たまピー", "玉屋魂DMM"];
+export const CROWD_EVENTS = ["8のつく日", "2のつく日", "新台開放", "アクキー", "勇者たまピー", "3*3", "玉屋魂DMM", "創業日"]; // v0.4.23：抽選が多い日
+export const DEAD_LOW_EVENTS = ["狂炎", "アクスタ", "めじるしチャーム"];
+export const JUG_WEAK_EVENTS = ["DMM*玉屋", "玉ピーカード", "FS🌈"];
 export function outlookNotes({ ovr, target, eventsOn, isStrong }) {
   const st = isStrong || ((d) => eventsOn(d).some((e) => /8のつく日|2のつく日/.test(e)));
-  if (st(target)) return [];
   const notes = [];
   const evs = eventsOn(target);
+  const crowd = evs.some((e) => CROWD_EVENTS.includes(e));
+  const allPrev = Object.keys(ovr || {}).filter((d) => d < target).sort();
+  const catAvg = (d, c) => { let t = 0, n = 0; ((ovr[d] || {}).modelRows || []).forEach((r) => { if (!r.isVariety && r.total && r.avgSada !== null && r.avgSada !== undefined && modelCategoryOf(r.name) === c) { t += r.avgSada * r.total; n += r.total; } }); return n ? t / n : null; };
+  // v0.4.23：抽選が多い日（強いイベント）で、昨日ジャグラーがATより大きく出ていた（12/17エクスポート：30日でジャグラー 47.8%、ほかの抽選の多い日 56.2%）
+  if (crowd) {
+    const pd = allPrev[allPrev.length - 1];
+    const j = pd ? catAvg(pd, "jug") : null, a = pd ? catAvg(pd, "at") : null;
+    if (j !== null && a !== null && j - a >= 150) notes.push({ c: "#e5697a", t: `⚠️ 昨日はジャグラーが大きく出た（ジャグラー${j >= 0 ? "+" : ""}${Math.round(j)}枚・AT${a >= 0 ? "+" : ""}${Math.round(a)}枚）→ 今日は強い日でもジャグラー控えめ（過去30日：47.8%、ほかの強い日 56.2%）` });
+  }
+  if (st(target)) return notes;
   const avgNV = (d) => { let t = 0, n = 0; ((ovr[d] || {}).modelRows || []).forEach((r) => { if (!r.isVariety && r.total && r.avgSada !== null && r.avgSada !== undefined) { t += r.avgSada * r.total; n += r.total; } }); return n ? t / n : null; };
   const prev = Object.keys(ovr || {}).filter((d) => d < target).sort().slice(-2);
   if (evs.length >= 2 && evs.every((e) => WEAK_EVENTS.includes(e))) notes.push({ c: "#e5697a", t: "⚠️ 弱いイベント同士の重なり（過去3回：めじるし+狂炎 29.4%・アクスタ+狂炎 34.6%・めじるし+ファン感 35.1%）" });
@@ -1797,6 +1849,23 @@ export function outlookNotes({ ovr, target, eventsOn, isStrong }) {
     const cw = (d, c) => { let w = 0, n = 0; ((ovr[d] || {}).modelRows || []).forEach((r) => { if (!r.isVariety && r.total && r.wins !== null && r.wins !== undefined && modelCategoryOf(r.name) === c) { w += r.wins; n += r.total; } }); return n ? w / n : null; };
     const j = cw(p1, "jug"), a = cw(p1, "at");
     if (j !== null && a !== null && j - a <= -0.05) notes.push({ c: "#9ece6a", t: `🎰 昨日はAT寄り（ジャグラー${Math.round(j * 100)}%・AT${Math.round(a * 100)}%）→ 今日はジャグラーの強いイベント（過去12日：ジャグラー 56.1%、ほかの同じイベントの日 45.9%。参考）` });
+  }
+  // v0.4.23：抽選が少ない日の「狙える／回収気味」（12/17エクスポート：狙える44日 店全体40.6%・+54枚、見通し1位 47.5%・+142枚／回収気味85日 35.1%・−152枚、見通し1位 41.7%・−185枚。3期間とも同じ向き）
+  if (!crowd && p1) {
+    const go = [];
+    if (dayGap(p1, target) >= 2 || evs.includes("新台入れ替え")) go.push("店休日明け/新台入れ替え");
+    const pAvg = avgNV(p1);
+    if (st(p1) && pAvg !== null && pAvg < 150) go.push("強い日が控えめだった翌日");
+    if (parseInt(target.slice(8, 10), 10) <= 5) go.push("月初1〜5日");
+    let neg = 0; for (let i = allPrev.length - 1; i >= 0; i--) { const v = avgNV(allPrev[i]); if (v !== null && v < 0) neg += 1; else break; }
+    if (neg >= 2) go.push(`店${neg}連敗明け`);
+    if (weekdayOf(target) === 6) go.push("土曜");
+    const afterBig = st(p1) && pAvg !== null && pAvg >= 150;
+    const deadOnly = evs.length > 0 && evs.every((e) => DEAD_LOW_EVENTS.includes(e));
+    if (go.length && !afterBig && !deadOnly) notes.unshift({ c: "#9ece6a", t: `🟢 狙える低抽選日（${go.join("・")}）：過去44日 店全体40.6%、見通し1位 47.5%・+142枚` });
+    else notes.unshift({ c: "#e5697a", t: `🔴 回収気味の低抽選日（${afterBig ? "強い日に出しすぎた翌日" : deadOnly ? `${evs.join("・")}だけ` : "狙える条件なし"}）：過去85日 店全体35.1%、見通し1位でも41.7%・−185枚。✓週オススメ以外は控えめに` });
+    const jw = evs.filter((e) => JUG_WEAK_EVENTS.includes(e));
+    if (jw.length) notes.push({ c: "#9ece6a", t: `🎰 ジャグラーを狙う弱いイベント（${jw.join("・")}）：過去20日 ジャグラー47.0%、ほかの低抽選日34.3%（10/27以降は38.4%と弱め）` });
   }
   const day = parseInt(target.slice(8, 10), 10), wd = weekdayOf(target);
   if (day <= 5) notes.push({ c: "#9ece6a", t: "📅 月初1〜5日（過去27日：普通の日 41.0%、ほか37.8%）" });
@@ -1993,7 +2062,7 @@ export const SHEET_COLOR_SCRIPT = "/**\n * 配置図に「ランク × 自分の
 export const SHEET_COLOR_NAMES = { SS: "濃い緑", S: "緑", A: "黄緑", B: "黄色", C: "灰", D: "灰", E: "灰" }; // v0.4.20：11/30に変えた見やすい色（赤・オレンジは自分の予想用に空ける）。v0.4.21：SS（濃い紫）を追加し、EをDより濃い灰に
 const GRADE_COLORS = { SS: "#7c4dff", S: "#f2d24b", A: "#9ece6a", B: "#4fd1c5", C: "#7aa2f7", D: "#c7cbd4", E: "#e5697a" };
 const SLUMP_TAGS = { "粘られ凹み": { t: "🔥📉粘られ凹み", c: "#7aa2f7" }, "凹み": { t: "📉凹み", c: "#7aa2f7" }, "好調": { t: "📈好調", c: "#e5697a" }, "SAO2中盤": { t: "🎯前5日中盤", c: "#9ece6a" }, "SAO2凹み避け": { t: "⚠️凹み避け", c: "#e8b34c" } };
-const PICK_BADGES = { "6連敗+": { t: "🔥6連敗+", c: "#9ece6a" }, "昨日誤爆": { t: "⚠️昨日誤爆", c: "#e8b34c" }, "即ヤメ勝": { t: "⚠️即ヤメ勝", c: "#8b93a3" } };
+const PICK_BADGES = { "強日列角端": { t: "🎯強日・列角の機種端", c: "#4fd1c5" }, "6連敗+": { t: "🔥6連敗+", c: "#9ece6a" }, "昨日誤爆": { t: "⚠️昨日誤爆", c: "#e8b34c" }, "即ヤメ勝": { t: "⚠️即ヤメ勝", c: "#8b93a3" } };
 const PALETTE = ["#e8b34c", "#4fd1c5", "#e5697a", "#7aa2f7", "#9ece6a", "#bb9af7", "#f6a04d", "#5fd3bc", "#e0af68", "#7dcfff"];
 function fiveBandColor(v) {
   if (v >= 75) return "#e5697a";
@@ -3272,6 +3341,18 @@ export default function App() {
     if (viewMode !== "overall" || !effOutlookDate) return null;
     try { return buildOutlook({ ovr, target: effOutlookDate, eventsOn, isTargetOn, resolve, weekPlay, weekRecMap, isStrong }); } catch (e) { return null; }
   }, [viewMode, ovr, effOutlookDate, eventsOn, isTargetOn, resolve, weekPlay, weekRecMap, isStrong]);
+  // v0.4.23：抽選が少ない日だけ、今週（月曜〜前日）よく回されている上位15%の機種（✓登録なし）に🔥
+  //   12/17エクスポート：101日・584機種日で店全体より +3.6pt（95%範囲 +1.8〜+5.4、前+2.2/中+4.5/新+5.9）。全部の日だと10/27以降は効かないのでランクには入れない
+  const hiddenTop = useMemo(() => {
+    if (!outlook || !effOutlookDate) return new Set();
+    if (eventsOn(effOutlookDate).some((e) => CROWD_EVENTS.includes(e))) return new Set();
+    const ws = weekStartOf2(effOutlookDate);
+    const keys = new Set(); Object.keys(ovr).filter((d) => d >= ws && d < effOutlookDate).forEach((d) => (ovr[d].modelRows || []).forEach((r) => { if (!r.isVariety && r.total >= 3) keys.add(resolve(r.name)); }));
+    const vals = [...keys].map((k) => [k, weekPlayRec.rangeOf(k, ws, effOutlookDate).v]).filter((x) => x[1] !== null).sort((a, b) => a[1] - b[1]);
+    if (vals.length < 10) return new Set();
+    const reg = new Set((weekRecMap[ws] || []).map((n) => resolve(n)));
+    return new Set(vals.filter((x, i) => (i + 0.5) / vals.length >= 0.85 && !reg.has(x[0])).map((x) => x[0]));
+  }, [outlook, effOutlookDate, eventsOn, ovr, resolve, weekPlayRec, weekRecMap]);
   // ---- イベントを選んで過去を見る（v0.2.2）----
   const [evHist, setEvHist] = useState("");
   const allEventNames = useMemo(() => {
@@ -3968,7 +4049,7 @@ export default function App() {
                       {h.days.length > 8 && <div style={{ fontSize: 11, color: "#5a6272" }}>ほか{h.days.length - 8}回（主役あり{h.days.slice(8).filter((x) => x.list.length).length}回）</div>}
                     </div>
                   ))}
-                  <div style={{ fontSize: 11, color: "#8b93a3", margin: "4px 0 6px", lineHeight: 1.6 }}>⭐店のオススメ：{outlook.rec.registered ? `この週は${outlook.rec.registered}機種を登録済み` : "この週はまだ登録なし（共通設定で登録）"}。見通しに{outlook.rec.lift >= 0 ? "+" : ""}{(outlook.rec.lift * 100).toFixed(1)}%（{outlook.rec.measured === null ? "まだ登録の実績が無いので10/28の分析値+5%" : `登録した週の実績${outlook.rec.measured >= 0 ? "+" : ""}${(outlook.rec.measured * 100).toFixed(1)}%・${outlook.rec.days}機種日を反映`}）。⚡＝前日は1台爆裂型（勝率はいつも通りで平均差枚だけ高い。翌日は機種のいつもより約−2pt）。🔄＝今週（月曜から前日まで）いつもより回されている機種（データからの推測{outlook.linear ? "。学習モデルの材料に含む" : "、+3.5%"}）。</div>
+                  <div style={{ fontSize: 11, color: "#8b93a3", margin: "4px 0 6px", lineHeight: 1.6 }}>⭐店のオススメ：{outlook.rec.registered ? `この週は${outlook.rec.registered}機種を登録済み` : "この週はまだ登録なし（共通設定で登録）"}。見通しに{outlook.rec.lift >= 0 ? "+" : ""}{(outlook.rec.lift * 100).toFixed(1)}%（{outlook.rec.measured === null ? "まだ登録の実績が無いので10/28の分析値+5%" : `登録した週の実績${outlook.rec.measured >= 0 ? "+" : ""}${(outlook.rec.measured * 100).toFixed(1)}%・${outlook.rec.days}機種日を反映`}）。⚡＝前日は1台爆裂型（勝率はいつも通りで平均差枚だけ高い。翌日は機種のいつもより約−2pt）。🔥＝抽選が少ない日で、今週よく回されている上位15%の機種（✓登録なし。店全体より約+3.6pt）。🔄＝今週（月曜から前日まで）いつもより回されている機種（データからの推測{outlook.linear ? "。学習モデルの材料に含む" : "、+3.5%"}）。</div>
                   {outlook.linear ? <div style={{ fontSize: 11, color: "#8b93a3", margin: "0 0 6px", lineHeight: 1.6 }}>🧮見通し＝学習モデル（前日までの{outlook.linear.days}日・{outlook.linear.rows}件から毎回学び直し）。材料：機種のいつもの勝率（新機種の導入初日は除く）・直近30/7/3日・前日・その日の全イベントの過去勝率・イベント×機種の種類（ジャグラー/沖ドキ/AT）の過去勝率・そのイベントでの全台系率・直近30日と比べた稼働・月火の回され方・店全体の直近3日・月初/月末/店休日明け/曜日・3*3の対象など（v0.4.21）。12/17エクスポートの検証（6/18〜12/14、前日までで予想）：5台以上の機種の毎日1位の勝率は、日ごとの平均で52.2%（v0.4.20のモデル50.2%、10/27以降は49.3%と46.1%）、全台まとめると53.9%（同54.1%）。3〜4台の機種は勝率が大きく振れます。「旧」は前のやり方の数字、下の内訳は参考。{outlook.strongTarget ? "💪＝強い日に初当たりが良くなるAT機（北斗・吉宗）。" : ""}</div>
                     : <div style={{ fontSize: 11, color: "#5a6272", margin: "0 0 6px" }}>（データが{LIN_MIN_DATES}日分たまるまでは旧方式の見通しです）</div>}
                   <div style={{ fontSize: 11, color: "#8b93a3", margin: "4px 0 6px" }}>{outlook.linear ? "旧" : ""}見通し＝その機種のいつもの勝率に、今日の条件（{outlook.conds.map((c) => `${c.label}${c.days}日`).join("・")}{" "}／🎯対象）で過去どうだったかを日数に応じて足したもの。勝率＝差枚プラスの台の割合。</div>
@@ -3978,7 +4059,7 @@ export default function App() {
                       return (
                         <div key={m.key} style={{ background: "#12161d", border: `1px solid ${d >= 0.08 ? "#4a5a2a" : d <= -0.08 ? "#5a2a33" : "#232b37"}`, borderRadius: 6, padding: "7px 9px" }}>
                           <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", fontSize: 12 }}>
-                            <span>{m.isRec && <span>⭐</span>}{m.strongHit && <span title={m.strongHit.label}>💪</span>}{m.isTarget && <span style={{ color: "#e8b34c" }}>🎯</span>}{m.week && m.week.level === "hot" && <span>🔄</span>}{m.shuyaku > 0 && <span style={{ color: "#f2d24b" }}>👑{m.shuyaku}</span>}{m.burst && <span title="前日は1台爆裂型（勝率はいつも通りで平均差枚だけ高い）。翌日は機種のいつもより約−2pt">⚡</span>} {m.name}<span style={{ color: "#5a6272" }}>（{m.total}台）</span></span>
+                            <span>{m.isRec && <span>⭐</span>}{m.strongHit && <span title={m.strongHit.label}>💪</span>}{m.isTarget && <span style={{ color: "#e8b34c" }}>🎯</span>}{m.week && m.week.level === "hot" && <span>🔄</span>}{m.shuyaku > 0 && <span style={{ color: "#f2d24b" }}>👑{m.shuyaku}</span>}{m.burst && <span title="前日は1台爆裂型（勝率はいつも通りで平均差枚だけ高い）。翌日は機種のいつもより約−2pt">⚡</span>}{hiddenTop.has(m.key) && <span title="抽選が少ない日で、今週よく回されている上位15%（✓登録なし）。店全体より約+3.6pt">🔥</span>} {m.name}<span style={{ color: "#5a6272" }}>（{m.total}台）</span></span>
                             <span className="mono">見通し <b style={{ color: d >= 0.05 ? "#9ece6a" : d <= -0.05 ? "#e5697a" : "#c7cbd4" }}>{Math.round(m.est * 100)}%</b><span style={{ color: "#5a6272" }}>　いつも{Math.round(m.base * 100)}%{m.lin && <span>　旧{Math.round(m.estOld * 100)}%</span>}</span></span>
                           </div>
                           <div style={{ fontSize: 11, color: "#8b93a3", marginTop: 3, lineHeight: 1.7 }}>
@@ -4424,7 +4505,7 @@ export default function App() {
                     <div style={{ ...S.h, fontSize: 14 }}>{pickTitle}</div>
                     <div style={S.note}>
                       {engine.pick.lastDate}までのデータで予想。過去の「パターンに当てはまった台の、予想日（データの次の営業日）の☆〇率 − 全体の☆〇率（基準{engine.learned.base !== null ? `${(engine.learned.base * 100).toFixed(1)}%` : "―"}）」を点数にして合計しています。学習済みパターン{engine.learned.weights.size}件（データ{engine.ctx.dates.length}日・サンプル数15未満のパターンは使いません）。
-                      「前日」＝データの最後の日、「予想日」＝予想する日。[日]＝その日・機種の材料（同じ日の台は全部同じ）、[台]＝その台の材料。ランクは「予想勝率」＝今日の機種の見通し（全体データの🔮と同じ）＋台の点数×0.01%で付けます（台の点数はランクの境目でわずかに効く程度。12/14の解析で、点数で同じ機種の中の台を当てる力は無かったため）：S≥56.5% / A≥48% / B≥43% / C≥39% / D≥33% / E（v0.4.17。10/27以降のバックテストで S60%・A55%・B42%・C40%・D36%・E31%）。機種の見通しが出ない時は台の点数だけ（S≥100 / A≥60 / B≥-10 / C≥-60 / D≥-100）。並び順は機種の見通しの順、同じ機種の中では<b>前3日の差枚が少ない（凹んでいる）順</b>です（v0.4.19。12/15の解析：同じ機種の中で前3日の凹み下位1/4は勝率41.2%・平均+33枚、好調の上位1/4は39.0%・−34枚。店は出た台を下げ、凹んだ台に戻す寄り）。📉凹み＝機種内で前3日の下位1/4、📈好調＝上位1/4。🏅＝通算成績が機種内1位（100日以上・勝率が機種平均より+5pt以上）。
+                      「前日」＝データの最後の日、「予想日」＝予想する日。[日]＝その日・機種の材料（同じ日の台は全部同じ）、[台]＝その台の材料。ランクは「予想勝率」＝今日の機種の見通し（全体データの🔮と同じ）＋台の点数×0.01%で付けます（台の点数はランクの境目でわずかに効く程度。12/14の解析で、点数で同じ機種の中の台を当てる力は無かったため）：S≥56.5% / A≥48% / B≥43% / C≥39% / D≥33% / E（v0.4.17。10/27以降のバックテストで S60%・A55%・B42%・C40%・D36%・E31%）。機種の見通しが出ない時は台の点数だけ（S≥100 / A≥60 / B≥-10 / C≥-60 / D≥-100）。並び順は機種の見通しの順、同じ機種の中では<b>前3日の差枚が少ない（凹んでいる）順</b>です（v0.4.19。12/15の解析：同じ機種の中で前3日の凹み下位1/4は勝率41.2%・平均+33枚、好調の上位1/4は39.0%・−34枚。店は出た台を下げ、凹んだ台に戻す寄り）。📉凹み＝機種内で前3日の下位1/4、📈好調＝上位1/4。🏅＝通算成績が機種内1位（100日以上・勝率が機種平均より+5pt以上）。玉屋本店では、出た台の並び（塊）や台番の固定の傾向は見つかっていません（隣の出玉に釣られず、★本命と台の動きで選ぶ）。
                     </div>
                     {(() => { const hit = Object.keys(PICKUP_RELIABILITY).filter((n) => pageNameKeys.has(resolve(n))).map((n) => PICKUP_RELIABILITY[n]); return hit.length ? <div style={{ fontSize: 12, color: "#e8b34c", background: "rgba(232,179,76,0.08)", border: "1px solid #5a4a2a", borderRadius: 6, padding: "7px 9px", marginBottom: 10, lineHeight: 1.6 }}>⚠️ 参考表示：{hit.join(" ")}</div> : null; })()}
                     {engine.learned.weights.size === 0 && <div style={{ fontSize: 12, color: "#e8b34c", marginBottom: 10 }}>データ蓄積中です。サンプル数がそろったパターンから順に点数が付きます（それまでは全台0pt）。</div>}
