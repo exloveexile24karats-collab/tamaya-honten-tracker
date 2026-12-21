@@ -167,7 +167,19 @@ import { storage } from "./storage";
 //   ②見通しのメモ：🟢狙える／🔴回収気味の低抽選日、ジャグラーを狙う弱いイベント、強い日×昨日ジャグラー大きく出た
 //   ③抽選が少ない日だけ、今週よく回されている上位15%（✓なし）に🔥
 //   入れなかったもの：低抽選日のSAO2注意（強い日も−438枚で、差が期間でそろわない）、月間の粗利ペースのメモ（7か月だけで確かめられない）
-export const APP_VERSION = "0.4.23";
+// v0.4.24: グラビ12/21の回答を12/21エクスポート（〜12/20）で手元確認して入れた。
+//   ①カバネリ・VVV2・喰種・SAO2・乙女5は予想勝率の上限を47.9%（Bまで。S・Aを出さない）　②AT ★★超本命（前3日・前5日ともに粘られ凹み）、SAO2の★はW中盤だけ
+//   ③配置図を持ち主のスプレッドシート（506台）に合わせた　④新台開放から3日目のメモ　⑤スプレッドシートで★★超本命は太字＋下線
+//   入れなかったもの：グラビ案A（0.45倍圧縮。Aの勝率・AUCが再現せず）、最多台数（最長連番）の新台👑（開放日 68% 対 70%で差なし）、増台初日の自動検出（台数の増減がデータ欠けと区別できず、56件で平均36.6%）、強い日の列角の機種端の★化（★でない台だけ +2.7pt・−0.3〜+6.2）
+// v0.4.25: グラビ12/22（Phase 15〜20）を12/21エクスポートで手元確認して入れた。
+//   ①ジャグラーの★本命／▽後回しを増やした（★2日続けて凹み粘り・6台以上の6連敗・昨日大凹み粘り、▽昨日中勝ち・2週間あまり回されていない）、📍通路側の角
+//   ②沖ドキ系にも★本命／▽後回し（前日1日）　③カバネリの4連敗以上を★、トリプル粘られ凹みは🔥★★
+//   ④低抽選日を🟢／🔴／⚪の3つに（🔴は回収の目印がある日だけ）、隠れ強イベント・5のつく日×土日・ジャグラー向けイベントのメモ、新台4日目のメモ　⑤見通しに🧊今週あまり回されていない機種
+//   入れなかったもの：ジャグラーの★★、昨日+2000枚の▽、強い日のリアル列角、おすすめ週の昨日大凹み粘り、2台バラエティ、ミニ島の少数台（機種の違いと区別できない）、新台の初強日
+// v0.4.26: グラビ12/22（Phase 22〜25）を12/21エクスポートで手元確認して入れた。
+//   ①ジャグラー★に「前21日の差枚ワースト20%」　②主力ATの★（前3日粘られ凹み）で前30日もワースト20%なら★★　③メモ：3*3はマイジャグ、イベントなしの日のジャグラー・ゴッド注意
+//   入れなかったもの：AT早見切りちょい勝ちの▽、弱点4ATの単発大凹みの▽、SAO2強日スライド、5の日北斗、アクキーVVV2（5回で逆向き）、2の日沖ドキゴージャス、週の爆発リズム（火曜未爆発は前半+9/後半−5、土日未爆発も+3でむしろ高い）、ランクへのイベント補正（同じデータで選んだ補正なので予想日より前だけで確かめられない）
+export const APP_VERSION = "0.4.26";
 const UNLOCK_PIN = "5246";
 
 // ---- 保存キー（指示書 §4-4）----
@@ -1147,18 +1159,26 @@ export function ssConditionsFor({ ovr, target, eventsOn, resolve }) {
 //   強い日の列角の機種端は全体 +4.2pt だが、v0.4.22で★でなかった台だけだと +2.5pt（−2.3〜+7.5）で偶然の範囲 → ★にせず🎯印だけ
 //   合わせると★−▽（日ごと）：AT +2.9→+3.0pt、ジャグラー +8.0→+8.5pt
 export function tamayaRowLayout(dai) {
+  // v0.4.24：持ち主のスプレッドシートの配置図（506台）に合わせた（グラビ確認）。727〜1034 は今まで通り
   const d = Number(dai);
   if (d >= 727 && d <= 1034) {
     const r = Math.floor((d - 727) / 22), off = (d - 727) % 22, pos = r % 2 === 0 ? off : 21 - off, start = 727 + r * 22;
     const at = (q) => (q >= 0 && q < 22 ? start + (r % 2 === 0 ? q : 21 - q) : null);
-    return { rowId: r, pos, isRowEdge: pos === 0 || pos === 21, leftDai: at(pos - 1), rightDai: at(pos + 1) };
+    return { rowId: r, pos, rowLen: 22, isRowEdge: pos === 0 || pos === 21, leftDai: at(pos - 1), rightDai: at(pos + 1) };
   }
-  const line = (a, n, id) => { const i = d - a; return { rowId: id, pos: i, isRowEdge: i === 0 || i === n - 1, leftDai: i > 0 ? d - 1 : null, rightDai: i < n - 1 ? d + 1 : null }; };
-  if (d >= 1035 && d <= 1058) return line(1035, 24, 100);
-  if (d >= 1059 && d <= 1073) return line(1059, 15, 101);
-  if (d >= 529 && d <= 594) { const k = Math.floor((d - 529) / 22); return line(529 + k * 22, 22, 102 + k); }
-  if (d >= 658 && d <= 687) return line(658, 30, 105);
-  return { rowId: -1, pos: -1, isRowEdge: false, leftDai: null, rightDai: null };
+  const SEGS = [
+    [102, 529, 550, false], [103, 551, 572, true], [104, 573, 594, false], [100, 1035, 1058, false], [101, 1059, 1073, true],
+    [110, 677, 687, false], [111, 666, 676, true], [112, 658, 661, false], [113, 662, 665, false], [114, 638, 641, true], [115, 642, 645, false],
+    [116, 646, 651, true], [117, 652, 657, false], [118, 631, 637, true], [119, 624, 630, false], [120, 595, 600, false], [121, 602, 615, false], [122, 617, 623, true],
+  ];
+  for (const [rowId, lo, hi, rev] of SEGS) {
+    if (d >= lo && d <= hi) {
+      const len = hi - lo + 1, pos = rev ? hi - d : d - lo;
+      return { rowId, pos, rowLen: len, isRowEdge: pos === 0 || pos === len - 1, leftDai: pos > 0 ? (rev ? d + 1 : d - 1) : null, rightDai: pos < len - 1 ? (rev ? d - 1 : d + 1) : null };
+    }
+  }
+  if (d === 601 || d === 616) return { rowId: 123, pos: 0, rowLen: 1, isRowEdge: true, leftDai: null, rightDai: null };
+  return { rowId: -1, pos: -1, rowLen: 0, isRowEdge: false, leftDai: null, rightDai: null };
 }
 export function cleanLikeForTier(r, modelName, baseRb) {
   if (!r || !(r.g > 0) || r.s === null || r.s === undefined || r.src === "m") return null;
@@ -1168,34 +1188,70 @@ export function cleanLikeForTier(r, modelName, baseRb) {
   if (baseRb && baseRb >= 1 / 500) return g >= 2500 && rb / g >= baseRb * 1.2 && s > 0 ? "clean" : null;
   return g >= 4000 && s >= 2500 ? "clean" : null;
 }
+// v0.4.24（グラビ12/21、12/21エクスポートで確認）：AT ★★超本命＝前3日と前5日の両方で粘られ凹み 日ごと+3.0pt（+1.4〜+4.6、前+2.7/中+4.4/新+2.3、差枚+191枚）。
+//   前3日だけは+1.2pt、前5日だけは+0.4ptで弱い（前5日だけは★にしない）。SAO2の★は「W中盤」＝前5日・前3日とも真ん中 +4.9pt（+2.1〜+7.9）、前5日だけ真ん中は−1.0ptなので無印
+// v0.4.25（グラビ12/22、12/21エクスポートで確認。同じ日・同じ機種の平均との差、日ごと）
+//   ジャグラー★ 2日続けて凹み粘り（−1000枚以下×4000G以上が2日）+5.6pt（強い日は+14.6pt・64台日）／6台以上の機種の6連敗 +3.9pt（5台以下は−4.7pt）／昨日大凹み粘り +3.1pt
+//   ジャグラー▽ 昨日中勝ち（+1000〜3000枚）−1.7pt（−3.0〜−0.5）／前14日の稼働が機種内下位20% −1.6pt（−2.7〜−0.5）。昨日+2000枚以上は−0.4ptで入れない
+//   ジャグラー全体の★−▽：+5.7pt（+3.5〜+7.9、前+4.6/中+5.6/新+5.0）。★は3%→7%、▽は5%→35%に増える
+//   沖ドキ系 ★昨日大凹み粘り・大負け +2.1pt／▽昨日+2000枚以上 −3.3pt（★−▽ +5.4pt、+2.7〜+8.1、前+3.2/中+4.8/新+7.7）
+//   AT：カバネリの4連敗以上 +7.7pt（+1.9〜+13.3、335台日）。トリプル粘られ凹み（前10日も）は+4.1ptで🔥★★の印
+//   入れなかったもの：★★2日連続（全体は偶然の範囲にかかり、10/27以降+0.0pt。★にした）、強い日のリアル列角（+1.8pt、10/27以降−1.1pt）、おすすめ週の昨日大凹み粘り（+1.3pt）、2台バラエティ（★+0.3pt・▽−0.6pt）
+// v0.4.26（グラビ12/22 Phase 22〜25、12/21エクスポートで確認。同じ日・同じ機種の平均との差、日ごと）
+//   ジャグラー★ 前21日の差枚が機種内ワースト20%（▽に当たらなかった台）+3.4pt（+1.8〜+4.9、前+3.1/中+3.7/新+2.0）。★は7%→17%、★−▽は+5.0pt
+//   AT（カバネリ・VVV2・喰種・乙女5・SAO2を除く）★前3日粘られ凹み＋前30日ワースト20% → ★★ +7.0pt（+2.0〜+11.8、409台日）
+//   入れなかったもの：AT昨日早見切りちょい勝ちの▽（−1.4pt、−4.1〜+1.6）、弱点4ATの昨日−2500枚以下の▽（−2.4pt、−4.8〜+0.2）、SAO2強日スライド（+5.4pt、−1.2〜+11.7）
 export function computeSeatTier(x) {
   const none = { tier: "mid", label: "", reason: "" };
   const has = (v) => v !== undefined && v !== null;
   if (x.sao) {
     if (!has(x.rk_s5)) return none;
-    if (x.rk_s5 > 0.25 && x.rk_s5 <= 0.75) return { tier: "star", label: "★本命", reason: "前5日中盤" };
+    if (x.rk_s5 > 0.25 && x.rk_s5 <= 0.75) return has(x.rk_s3) && x.rk_s3 > 0.25 && x.rk_s3 <= 0.75 ? { tier: "star", label: "★本命", reason: "W中盤（前5日・前3日）" } : none; // v0.4.24
     if (x.rk_s5 <= 0.25) return { tier: "back", label: "▽後回し", reason: has(x.rk_g5) && x.rk_g5 >= 0.67 ? "前5日凹み×高稼働" : "前5日凹み" };
     return { tier: "back", label: "▽後回し", reason: "前5日好調" };
   }
   if (x.cat === "at") {
-    if (has(x.rk_s3) && has(x.rk_g3) && x.rk_s3 <= 0.25 && x.rk_g3 >= 0.67) return { tier: "star", label: "★本命", reason: "前3日粘られ凹み" };
+    const c3 = has(x.rk_s3) && has(x.rk_g3) && x.rk_s3 <= 0.25 && x.rk_g3 >= 0.67, c5 = has(x.rk_s5) && has(x.rk_g5) && x.rk_s5 <= 0.25 && x.rk_g5 >= 0.67;
+    const c10 = has(x.rk_s10) && has(x.rk_g10) && x.rk_s10 <= 0.2 && x.rk_g10 >= 0.7;
+    if (c3 && c5) return { tier: "super", label: c10 ? "🔥★★超本命" : "★★超本命", reason: c10 ? "トリプル粘られ凹み（前3・5・10日）" : "W粘られ凹み（前3日・前5日）" }; // v0.4.24・v0.4.25
+    if (c3 && !/カバネリ|ヴァルヴレイヴ2|東京喰種|戦国乙女5/.test(x.model || "") && has(x.rk_s30) && x.rk_s30 <= 0.2) return { tier: "super", label: "★★超本命", reason: "前3日粘られ凹み＋前30日ワースト20%" }; // v0.4.26
+    if (c3) return { tier: "star", label: "★本命", reason: "前3日粘られ凹み" };
     if (x.is33Slide) return { tier: "star", label: "★本命", reason: "3*3隣スライド" };
     const hot5 = has(x.rk_s5) && x.rk_s5 > 0.75;
     const sue = x.same1 && x.p1clean === "clean";
     const rbL = x.same1 && has(x.rk_p1rb) && x.rk_p1rb > 0.75 && x.p1 && x.p1.s <= 0 && (x.p1.g || 0) >= 2000;
     if (x.top1_s7 || hot5 || sue || rbL || x.isMtdHot) return { tier: "back", label: "▽後回し", reason: x.top1_s7 ? "前7日1位" : sue ? "昨日高設定っぽい" : rbL ? "昨日高RB不発" : hot5 ? "前5日好調" : "今月出しすぎ" };
+    if (/カバネリ/.test(x.model || "") && (x.lose || 0) >= 4) return { tier: "star", label: "★本命", reason: `カバネリ${x.lose}連敗` }; // v0.4.25
     return none;
   }
   if (x.cat === "jug") {
-    if ((x.lose || 0) >= 6) return { tier: "star", label: "★本命", reason: `${x.lose}連敗` };
+    const p1 = x.same1 ? x.p1 : null, p2 = p1 ? x.p2 : null;
+    if (p2 && p1.s <= -1000 && p2.s <= -1000 && (p1.g || 0) >= 4000 && (p2.g || 0) >= 4000) return { tier: "star", label: "★本命", reason: "2日続けて凹み粘り" }; // v0.4.25
+    if ((x.lose || 0) >= 6 && (x.nmModel || 0) >= 6) return { tier: "star", label: "★本命", reason: `${x.lose}連敗` }; // v0.4.25：6台以上の機種だけ
+    if (p1 && p1.s <= -1500 && (p1.g || 0) >= 4500) return { tier: "star", label: "★本命", reason: "昨日大凹み粘り" }; // v0.4.25
     if (x.is33Slide) return { tier: "star", label: "★本命", reason: "3*3隣スライド" };
     const relLucky = x.same1 && x.p1 && x.p1.s > 0 && (x.p1.g || 0) >= 2500 && has(x.rk_p1bb) && x.rk_p1bb > 0.75 && has(x.rk_p1rb) && x.rk_p1rb <= 0.5;
     const mj5Cold7 = /マイジャグラーV(?!I)/.test(x.model || "") && !/Ⅵ/.test(x.model || "") && has(x.rk_s7) && has(x.rk_g7) && x.rk_s7 <= 0.25 && x.rk_g7 >= 0.67;
     if (relLucky || mj5Cold7) return { tier: "back", label: "▽後回し", reason: relLucky ? "昨日BB偏りの勝ち" : "前7日凹み×高稼働" };
+    if (p1 && p1.s >= 1000 && p1.s <= 3000) return { tier: "back", label: "▽後回し", reason: "昨日中勝ち" }; // v0.4.25
+    if (has(x.rk_g14) && x.rk_g14 <= 0.2) return { tier: "back", label: "▽後回し", reason: "2週間あまり回されていない" }; // v0.4.25
+    if (has(x.rk_s21) && x.rk_s21 <= 0.2) return { tier: "star", label: "★本命", reason: "前21日の差枚ワースト20%" }; // v0.4.26（▽に当たらなかった台だけ）
+    return none;
+  }
+  if (x.cat === "oki") { // v0.4.25：沖ドキ系は前日1日で分かれる
+    const p1 = x.same1 ? x.p1 : null;
+    if (p1 && ((p1.s <= -1500 && (p1.g || 0) >= 3500) || p1.s <= -2000)) return { tier: "star", label: "★本命", reason: p1.s <= -2000 ? "昨日大負け" : "昨日大凹み粘り" };
+    if (p1 && p1.s >= 2000) return { tier: "back", label: "▽後回し", reason: "昨日大勝ち" };
     return none;
   }
   return none;
 }
+// v0.4.24：カバネリ・VVV2・喰種・SAO2・乙女5は、予想勝率の上限を 47.9%（＝Bまで）にする。S・Aを出さない
+//   12/21エクスポートのバックテスト（6/17〜12/20、この5機種 15,190台日）：今のAランク 38.5%（916台）・Sランク 29%（31台）が Bランク 42.4% より低かった（10/27以降もA 37.1% < B 40.0%）。
+//   この5機種でA・Sの台のうち勝てていたのは★★超本命（44%）くらいで、ほかは36〜38%。上限を付けても全体の勝率AUCは 0.5908→0.5913、5機種の中は 0.5352 で変わらない。
+//   グラビ案A（0.45倍に縮める＋本命の加点）は手元でAが42.6%（指示書47.5%）、5機種の中のAUCが0.5329に下がったので、もっと単純なこちらにした
+export const AT5_RE = /カバネリ|ヴァルヴレイヴ2|東京喰種|ソードアート|戦国乙女5/;
+export const AT5_CAP = 0.479;
 export function slotAdjOf(x, { strongT, wdT }) {
   let a = 0; const why = [];
   const add = (v, t) => { a += v; why.push(t); };
@@ -1207,7 +1263,7 @@ export function slotAdjOf(x, { strongT, wdT }) {
     if (!strongT && (wdT === 4 || wdT === 5) && x.rk_s7 !== undefined && x.rk_g7 !== undefined && x.rk_s7 <= 0.25 && x.rk_g7 >= 0.67) add(0.02, "木金の前7日凹み");
   } else if (x.cat === "jug") {
     if (x.rk_g1 !== undefined && x.rk_s1 !== undefined && x.rk_g1 > 0.5 && x.rk_s1 > 0.5) add(-0.01, "前日出し切り");
-    if (x.lose >= 6) add(0.03, "6連敗+");
+    if (x.lose >= 6 && (x.nmModel || 0) >= 6) add(0.03, "6連敗+"); // v0.4.25：5台以下の機種の6連敗は −4.7pt（81台日）なので補正しない
   }
   if (!strongT && wdT === 5 && x.rk_s7 !== undefined && x.rk_s7 > 0.75) add(-0.025, "金曜の前7日好調");
   return { adj: a, why };
@@ -1245,6 +1301,10 @@ export function scoreSymbolPickupToday(ctx, learned, closedSet, noDataSet) {
     list.push({ key: m.key, no: m.no, model: m.model, modelKey: m.modelKey, targetEvents: tg, points, grade: symbolPointsToGrade(points), items, lastSym: m.recs[i].sym, lastExp: m.recs[i].exp, slump3, career,
       s1: p1 ? p1.s : null, g1: p1 ? p1.g : null, p1, s3: sumK(3, (r) => r.s), g3: sumK(3, (r) => r.g), s5: sumK(5, (r) => r.s), g5: sumK(5, (r) => r.g), s7: sumK(7, (r) => r.s), g7: sumK(7, (r) => r.g), lose,
       same1: !!(p1 && target && dayGap(p1.date, target) <= 3), p1bb: p1 ? p1.bb ?? null : null, p1rb: p1 ? p1.rb ?? null : null,
+      s10: sumK(10, (r) => r.s), g10: sumK(10, (r) => r.g),
+      s21: okr.length >= 10 ? okr.slice(-21).reduce((a, r) => a + r.s, 0) : null, s30: okr.length >= 15 ? okr.slice(-30).reduce((a, r) => a + r.s, 0) : null,
+      g14: okr.length >= 7 ? okr.slice(-14).reduce((a, r) => a + (r.g ?? 0), 0) / Math.min(14, okr.length) : null,
+      p2: okr.length >= 2 && p1 && dayGap(okr[okr.length - 2].date, p1.date) <= 3 ? okr[okr.length - 2] : null,
       mtd: (() => { if (!target || parseInt(target.slice(8, 10), 10) < 10) return null; const ym = target.slice(0, 7); const xs = okr.filter((r) => r.date && r.date.slice(0, 7) === ym && r.date < target); return xs.length >= 7 ? xs.reduce((a, r) => a + r.s, 0) : null; })() });
   });
   // v0.4.19：同じ機種の中での位置付け。前3日の凹み（下位1/4）・好調（上位1/4）と、通算成績の機種内1位
@@ -1255,7 +1315,7 @@ export function scoreSymbolPickupToday(ctx, learned, closedSet, noDataSet) {
   const baseRbOf = (mk) => { const a = rbAgg.get(mk); return a && a[1] ? a[0] / a[1] : null; };
   byM.forEach((xs) => {
     // v0.4.21：同じ機種の中での順位（0〜1。4台以上の時だけ）
-    ["s1", "g1", "s3", "g3", "s5", "g5", "s7", "g7", "p1bb", "p1rb", "mtd"].forEach((c) => {
+    ["s1", "g1", "s3", "g3", "s5", "g5", "s7", "g7", "s10", "g10", "g14", "s21", "s30", "p1bb", "p1rb", "mtd"].forEach((c) => {
       const v = xs.filter((x) => x[c] !== null && x[c] !== undefined);
       if (v.length < 4) return;
       [...v].sort((a, b) => a[c] - b[c] || a.no - b.no).forEach((x, k) => { x[`rk_${c}`] = (k + 0.5) / v.length; });
@@ -1270,7 +1330,7 @@ export function scoreSymbolPickupToday(ctx, learned, closedSet, noDataSet) {
         if (x.rk_s3 <= 0.25) x.slumpTag = cat === "at" && x.rk_g3 !== undefined ? (x.rk_g3 >= 0.67 ? "粘られ凹み" : "凹み") : "凹み";
         else if (x.rk_s3 > 0.75) x.slumpTag = "好調";
       }
-      if (cat === "jug" && x.lose >= 6) x.badges.push("6連敗+");
+      if (cat === "jug" && x.lose >= 6 && xs.length >= 6) x.badges.push("6連敗+");
       if (cat === "jug" && x.p1 && x.p1.g >= 3000 && (x.p1.rb ?? 0) / x.p1.g <= 1 / 380 && x.p1.s >= 1000) x.badges.push("昨日誤爆");
       if (cat === "at" && !sao && x.rk_g1 !== undefined && x.rk_s1 !== undefined && x.rk_g1 <= 0.5 && x.rk_s1 > 0.5) x.badges.push("即ヤメ勝");
       x.p1clean = x.same1 && x.p1 ? cleanLikeForTier(x.p1, x.model, baseRbOf(x.modelKey)) : null;
@@ -1286,6 +1346,8 @@ export function scoreSymbolPickupToday(ctx, learned, closedSet, noDataSet) {
       x.is33Slide = is33 && xs.length >= 4 && !sue(x) && (sue(byNo.get(L.leftDai)) || sue(byNo.get(L.rightDai)));
       x.is82CornerEnd = is82 && xs.length >= 4 && (x.no === minNo || x.no === maxNo) && L.isRowEdge;
       x.isMtdHot = x.rk_mtd !== undefined && x.rk_mtd > 0.75;
+      x.nmModel = xs.length;
+      if (x.cat === "jug" && L.pos === 0 && L.rowLen >= 6) x.badges.push("通路側角");
       if (x.is82CornerEnd && (x.cat === "at" || x.cat === "jug") && !x.sao) x.badges.push("強日列角端");
       x.seat = computeSeatTier(x);
     });
@@ -1824,6 +1886,7 @@ export const JUG_EVENTS = ["3*3", "玉ピーカード", "アクキー", "勇者�
 export const CROWD_EVENTS = ["8のつく日", "2のつく日", "新台開放", "アクキー", "勇者たまピー", "3*3", "玉屋魂DMM", "創業日"]; // v0.4.23：抽選が多い日
 export const DEAD_LOW_EVENTS = ["狂炎", "アクスタ", "めじるしチャーム"];
 export const JUG_WEAK_EVENTS = ["DMM*玉屋", "玉ピーカード", "FS🌈"];
+export const TRAP_EVENTS = ["狂炎", "アクスタ", "めじるし", "極誓"]; // v0.4.25
 export function outlookNotes({ ovr, target, eventsOn, isStrong }) {
   const st = isStrong || ((d) => eventsOn(d).some((e) => /8のつく日|2のつく日/.test(e)));
   const notes = [];
@@ -1837,6 +1900,15 @@ export function outlookNotes({ ovr, target, eventsOn, isStrong }) {
     const j = pd ? catAvg(pd, "jug") : null, a = pd ? catAvg(pd, "at") : null;
     if (j !== null && a !== null && j - a >= 150) notes.push({ c: "#e5697a", t: `⚠️ 昨日はジャグラーが大きく出た（ジャグラー${j >= 0 ? "+" : ""}${Math.round(j)}枚・AT${a >= 0 ? "+" : ""}${Math.round(a)}枚）→ 今日は強い日でもジャグラー控えめ（過去30日：47.8%、ほかの強い日 56.2%）` });
   }
+  // v0.4.24：新台開放から3日目（12/21エクスポート：過去6回、3日目の新台 149台日で勝率34%・平均−670枚。開放日は69%）
+  { const opens = allPrev.filter((d) => eventsOn(d).includes("新台開放")); const o = opens[opens.length - 1];
+    if (o && allPrev.filter((d) => d > o).length === 1) notes.push({ c: "#e5697a", t: `⚠️ 新台開放（${md(o)}）から3日目：過去6回、3日目の新台は勝率34%・平均−670枚と回収されやすい（開放日は69%）` }); }
+  // v0.4.25：新台開放から4日目（12/21エクスポート：過去6回、4日目の新台 149台日で勝率約54%・+820枚。3日目の回収の次に戻す）
+  { const opens = allPrev.filter((d) => eventsOn(d).includes("新台開放")); const o = opens[opens.length - 1];
+    if (o && allPrev.filter((d) => d > o).length === 2) notes.push({ c: "#9ece6a", t: `📈 新台開放（${md(o)}）から4日目：過去6回、4日目の新台は勝率約54%（3日目34%から戻す）` }); }
+  // v0.4.26：イベント×機種（12/21エクスポート、✓登録の週を除く。機種のいつもの勝率との差）
+  if (evs.includes("3*3")) notes.push({ c: "#9ece6a", t: "🎰 3*3はマイジャグラー（過去22回 61.6%、いつもより+14pt）。ミスター（−11pt）・ネオアイム（−9pt）は控えめ" });
+  if (!evs.length && !st(target) && parseInt(target.slice(8, 10), 10) % 10 !== 5) notes.push({ c: "#e5697a", t: "🔴 イベントなしの日：✓以外のジャグラーは厳しい（過去 ジャグラー30.3%・いつもより−11pt、マイジャグ28.7%、ミリオンゴッド28.4%）" });
   if (st(target)) return notes;
   const avgNV = (d) => { let t = 0, n = 0; ((ovr[d] || {}).modelRows || []).forEach((r) => { if (!r.isVariety && r.total && r.avgSada !== null && r.avgSada !== undefined) { t += r.avgSada * r.total; n += r.total; } }); return n ? t / n : null; };
   const prev = Object.keys(ovr || {}).filter((d) => d < target).sort().slice(-2);
@@ -1862,10 +1934,28 @@ export function outlookNotes({ ovr, target, eventsOn, isStrong }) {
     if (weekdayOf(target) === 6) go.push("土曜");
     const afterBig = st(p1) && pAvg !== null && pAvg >= 150;
     const deadOnly = evs.length > 0 && evs.every((e) => DEAD_LOW_EVENTS.includes(e));
-    if (go.length && !afterBig && !deadOnly) notes.unshift({ c: "#9ece6a", t: `🟢 狙える低抽選日（${go.join("・")}）：過去44日 店全体40.6%、見通し1位 47.5%・+142枚` });
-    else notes.unshift({ c: "#e5697a", t: `🔴 回収気味の低抽選日（${afterBig ? "強い日に出しすぎた翌日" : deadOnly ? `${evs.join("・")}だけ` : "狙える条件なし"}）：過去85日 店全体35.1%、見通し1位でも41.7%・−185枚。✓週オススメ以外は控えめに` });
+    // v0.4.25：🔴は「回収の目印」がある日だけ（グラビ12/22、12/21エクスポートで確認。抽選が少ない日133日）
+    //   目印：強い日に出しすぎた翌日／狂炎・アクスタ・めじるし・極誓／0・6・9のつく日／水木（5のつく日を除く）
+    //   🟢狙える条件あり＆目印なし 28日 42.6%・+124枚（前41.3/中47.1/新43.3）／🔴目印あり＆狙える条件なし 67日 34.6%・−178枚／⚪それ以外 38日 37.3%・−56枚
+    const dn = parseInt(target.slice(8, 10), 10), wdT = weekdayOf(target);
+    const red = [];
+    if (afterBig) red.push("強い日に出しすぎた翌日");
+    const trap = evs.filter((e) => TRAP_EVENTS.some((t) => e.includes(t)));
+    if (trap.length) red.push(trap.join("・"));
+    if ([0, 6, 9].includes(dn % 10)) red.push(`${dn % 10}のつく日`);
+    if ((wdT === 3 || wdT === 4) && dn % 10 !== 5) red.push(wdT === 3 ? "水曜" : "木曜");
+    const goOk = go.length && !afterBig && !deadOnly;
+    if (goOk && !red.length) notes.unshift({ c: "#9ece6a", t: `🟢 狙える低抽選日（${go.join("・")}）：過去28日 店全体42.6%・+124枚` });
+    else if (red.length && !goOk) notes.unshift({ c: "#e5697a", t: `🔴 回収気味の低抽選日（${red.join("・")}）：過去67日 店全体34.6%・−178枚。✓週オススメ以外は控えめに` });
+    else notes.unshift({ c: "#8b93a3", t: `⚪ ふつうの低抽選日（${[...go, ...red].join("・") || "目立つ条件なし"}）：過去38日 店全体37.3%・−56枚` });
     const jw = evs.filter((e) => JUG_WEAK_EVENTS.includes(e));
     if (jw.length) notes.push({ c: "#9ece6a", t: `🎰 ジャグラーを狙う弱いイベント（${jw.join("・")}）：過去20日 ジャグラー47.0%、ほかの低抽選日34.3%（10/27以降は38.4%と弱め）` });
+  }
+  // v0.4.25：普通の日（8・2のつく日以外）のイベント・日付のメモ（12/21エクスポート、普通の日178日 平均38.3%）
+  { const e = evs.join("、"), dn2 = parseInt(target.slice(8, 10), 10), w2 = weekdayOf(target);
+    if (/玉屋魂DMM|桜梅桃李|勇者たまピー/.test(e)) notes.push({ c: "#9ece6a", t: "🟢 隠れ強イベント（玉屋魂DMM・桜梅桃李・勇者たまピー）：過去16日 店全体45.8%・+221枚（ジャグラー54.0%）" });
+    if (dn2 % 10 === 5 && (w2 === 0 || w2 === 6)) notes.push({ c: "#9ece6a", t: "🟢 5のつく日×土日：過去7日 店全体45.7%、ジャグラー60.8%（日数は少なめ）" });
+    if (/アクキー|玉ピーカード/.test(e)) notes.push({ c: "#e8b34c", t: "🤡 ジャグラー向けイベント（アクキー・玉ピーカード）：過去16日 ジャグラー51.3%、AT36.5%。AT機は注意" });
   }
   const day = parseInt(target.slice(8, 10), 10), wd = weekdayOf(target);
   if (day <= 5) notes.push({ c: "#9ece6a", t: "📅 月初1〜5日（過去27日：普通の日 41.0%、ほか37.8%）" });
@@ -2058,11 +2148,11 @@ const RANGE_OPTIONS = [
 ];
 const SYMBOL_COLORS = { "☆": "#e5484d", "〇": "#f2d24b", "▽": "#9ece6a", "□": "#7aa2f7", "×": "#5a6272", "－": "#2f3644" };
 // v0.4.11：スプレッドシートの配置図にランクの色をつける Apps Script（共通設定の「🎨 スプレッドシートに色付け」からコピー）
-export const SHEET_COLOR_SCRIPT = "/**\n * 配置図に「ランク × 自分の予想」を色分けする（Google Apps Script）\n *\n * 使い方\n *   1) メニュー「🎨 店名」→「① 予想タブを作る」… 配置図をコピーして「配置図（予想）」を作る（最初の1回だけ）\n *   2) 「配置図（予想）」で台番マスを手で塗る：予想S＝赤、予想A＝オレンジ、避けたい台＝青\n *   3) アプリの書き出しを「ランク」タブの A1 に貼る（毎回上書き）\n *   4) メニュー「② 色をつける（ランク＋予想）」\n *\n * 📱 スマホアプリでは（メニューが出ないので）\n *   ・「ランク」タブの I1 のチェックボックスをタップ → 色がつく（チェックは自動で外れます）\n *   ・「ランク」タブの A・B列に貼り付けた／書き換えたときも自動で色がつく\n *   ・結果は「ランク」タブの J1 に表示されます\n *   ※ チェックボックスはパソコンでスプレッドシートを開いたときに自動で置かれます\n *\n * 配置図の「数字だけのマス」（台番）の背景色だけを変えます。行・列・罫線・文字はそのまま。\n * 優先順位： 重なり（予想S/A かつ ランクSS/S/A） ＞ 予想だけ ＞ ランクだけ\n * 覚え方： 自分の予想＝赤（S）・オレンジ（A）・青（避けたい）\n *         ランク＝濃い緑（SS）・緑（S）・黄緑（A）・黄色（B）・灰（C〜E）\n *         重なり（予想S/A × ランクS/A）＝ピンク・紫 / 予想S/A × ランクSS＝濃いマゼンタ・濃い紫\n *         避けたいのにランクSS/S/A＝茶色（要注意）\n *\n * 2026-12-17：アプリ v0.4.21 のランク「SS」（新台開放初日・8のつく日の全台系率1位・アクキー×マイジャグ）に対応\n * 2026-12-17：アプリ v0.4.22 の「狙い」列（E列：★本命／▽後回し）に対応。★本命＝台番を太字、▽後回し＝台番を灰色の字\n *            （罫線には触りません。「色を消す」で背景・太字・灰色の字が元に戻ります。配置図の台番マスの太字は毎回いったん普通に戻ります）\n */\n\n// ===== 店の設定（玉屋本店用・変更不要）=====\nconst STORE_NAME = '玉屋';\nconst MIN_NO = 100, MAX_NO = 9999;  // 台番とみなす数字の範囲\n\n// ===== タブ名 =====\nconst LAYOUT_SHEET = '';            // 配置図のタブ名。空なら「ランク」「配置図（予想）」以外で一番左のタブ\nconst RANK_SHEET = 'ランク';        // アプリの書き出しを貼るタブ\nconst PRED_SHEET = '配置図（予想）'; // 自分の予想を塗るタブ\n\n// 📱 スマホ用ボタンの場所（「ランク」タブ）\nconst BTN_LABEL_CELL = 'H1';        // 「📱色をつける→」の文字\nconst BTN_CELL = 'I1';              // チェックボックス\nconst STATUS_CELL = 'J1';           // 結果の表示\nconst BTN_LABEL = '📱色をつける→';\n\n// 予想タブで使う色（これ以外でも、赤っぽい色→S、オレンジっぽい色→A、青っぽい色→避け と自動で判定）\nconst PRED_PAINT = { S: '#ff6b6b', A: '#ffa94d', X: '#4dabf7' };\n\n// ===== 配置図（本体）の色（好みで変更可）=====\nconst COLORS = {\n  // ★ 重なり：予想 × ランク（左が予想、右がランク）\n  SS: '#f06595', // 予想S × ランクS … 濃いピンク（最強）\n  SA: '#fcc2d7', // 予想S × ランクA … 薄いピンク\n  AS: '#b197fc', // 予想A × ランクS … 紫\n  AA: '#e5dbff', // 予想A × ランクA … 薄い紫\n  XS: '#b5835a', // 避けたい × ランクS … 茶色（要注意）\n  XA: '#b5835a', // 避けたい × ランクA … 茶色（要注意）\n  // ★ 重なり：予想 × ランクSS（v0.4.21〜）\n  'S+SS': '#c2255c', // 予想S × ランクSS … 濃いマゼンタ（最強の上）\n  'A+SS': '#7950f2', // 予想A × ランクSS … 濃い紫\n  'X+SS': '#b5835a', // 避けたい × ランクSS … 茶色（要注意）\n  // 自分の予想だけ（ランクはB以下 or なし）\n  pS: '#ff6b6b', // 赤\n  pA: '#ffa94d', // オレンジ\n  pX: '#4dabf7', // 避けたい … 青\n  // ランクだけ（予想なし）\n  rSS: '#2f9e44', // 濃い緑（別格）\n  rS: '#51cf66', // 緑\n  rA: '#c0eb75', // 黄緑\n  rB: '#ffec99', // 黄色\n  rC: '#dee2e6', // 灰\n  rD: '#dee2e6', // 灰\n  rE: '#dee2e6', // 灰\n};\nconst RESET_COLOR = '#ffffff';      // どれにも当てはまらない台番マスの色（前回の色を消す）。消したくなければ null\n\n// ------------------------------------------------------------\n\nfunction onOpen() {\n  SpreadsheetApp.getUi().createMenu('🎨 ' + STORE_NAME)\n    .addItem('① 予想タブを作る（配置図をコピー）', 'makePredSheet')\n    .addItem('② 色をつける（ランク＋予想）', 'colorAll')\n    .addSeparator()\n    .addItem('凡例を見る', 'showLegend')\n    .addItem('色を消す（台番のマスだけ）', 'clearRankColors')\n    .addItem('📱 スマホ用ボタンを置き直す', 'setupMobileButton')\n    .addToUi();\n  try { setupMobileButton_(); } catch (err) {}\n}\n\n// 📱 「ランク」タブにチェックボックスを置く（無ければ「ランク」タブも作る）\nfunction setupMobileButton_() {\n  const ss = ss_();\n  let sh = ss.getSheetByName(RANK_SHEET);\n  if (!sh) {\n    const cur = ss.getActiveSheet();\n    sh = ss.insertSheet(RANK_SHEET, ss.getNumSheets());\n    if (cur) cur.activate();\n  }\n  const label = sh.getRange(BTN_LABEL_CELL);\n  if (label.getValue() !== BTN_LABEL) label.setValue(BTN_LABEL).setFontWeight('bold');\n  const b = sh.getRange(BTN_CELL);\n  const dv = b.getDataValidation();\n  if (!dv || dv.getCriteriaType() !== SpreadsheetApp.DataValidationCriteria.CHECKBOX) b.insertCheckboxes();\n  return sh;\n}\n\nfunction setupMobileButton() {\n  setupMobileButton_();\n  ss_().toast('「' + RANK_SHEET + '」タブの ' + BTN_CELL + ' にチェックボックスを置きました', '📱 ' + STORE_NAME, 5);\n}\n\n// 📱 スマホアプリでも動く：チェックボックスをタップ、またはA・B列を貼り付け／編集したとき\nfunction onEdit(e) {\n  if (!e || !e.range) return;\n  const sh = e.range.getSheet();\n  if (sh.getName() !== RANK_SHEET) return;\n  const b = sh.getRange(BTN_CELL);\n  const isBtn = e.range.getRow() === b.getRow() && e.range.getColumn() === b.getColumn() &&\n                e.range.getNumRows() === 1 && e.range.getNumColumns() === 1;\n  if (isBtn) {\n    if (String(e.value).toUpperCase() !== 'TRUE') return;\n  } else if (e.range.getColumn() > 2) {\n    return;                                       // A・B列以外の編集は無視\n  }\n  const res = runColor_();\n  sh.getRange(STATUS_CELL).setValue(\n    (res.ok ? '✅ ' : '⚠ ') + Utilities.formatDate(new Date(), 'Asia/Tokyo', 'M/d HH:mm') + '  ' + res.msg);\n  if (isBtn) b.setValue(false);\n}\n\nfunction ss_() { return SpreadsheetApp.getActiveSpreadsheet(); }\n\nfunction layoutSheet_() {\n  if (LAYOUT_SHEET) return ss_().getSheetByName(LAYOUT_SHEET);\n  return ss_().getSheets().find(function (s) {\n    const n = s.getName();\n    return n !== RANK_SHEET && n !== PRED_SHEET;\n  });\n}\n\nfunction isNo_(v) {\n  const t = String(v).trim();\n  if (!/^\\d+$/.test(t)) return null;\n  const n = parseInt(t, 10);\n  return n >= MIN_NO && n <= MAX_NO ? n : null;\n}\n\n// ランク表：A列＝台番、B列＝SS・S〜E、E列＝狙い（★本命／▽後回し）\nconst AIM_ = {};\nfunction readRanks_() {\n  const sh = ss_().getSheetByName(RANK_SHEET);\n  const map = {};\n  Object.keys(AIM_).forEach(function (k) { delete AIM_[k]; });\n  if (!sh) return map;\n  sh.getDataRange().getValues().forEach(function (r) {\n    const no = parseInt(String(r[0]).trim(), 10);\n    const g = String(r[1]).trim().toUpperCase();\n    if (no && /^(SS|[SABCDE])$/.test(g)) {\n      map[no] = g;\n      const a = String(r[4] || '').trim();\n      if (a.indexOf('★') === 0) AIM_[no] = 'star'; else if (a.indexOf('▽') === 0) AIM_[no] = 'back';\n    }\n  });\n  return map;\n}\nconst BACK_FONT = '#868e96';        // ▽後回しの台番の字の色（灰色）\n\n// 背景色 → 'S'（赤っぽい） / 'A'（オレンジっぽい） / 'X'（青っぽい＝避けたい） / null\nfunction predGrade_(hex) {\n  hex = String(hex || '').toLowerCase();\n  if (hex === PRED_PAINT.S) return 'S';\n  if (hex === PRED_PAINT.A) return 'A';\n  if (hex === PRED_PAINT.X) return 'X';\n  const m = /^#([0-9a-f]{6})$/.exec(hex);\n  if (!m) return null;\n  const n = parseInt(m[1], 16);\n  const r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;\n  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min, l = (max + min) / 2;\n  if (d < 0.1 || l > 0.95) return null;           // 白・灰色・ほぼ白は無視\n  let h;\n  if (max === r) h = ((g - b) / d) % 6;\n  else if (max === g) h = (b - r) / d + 2;\n  else h = (r - g) / d + 4;\n  h *= 60; if (h < 0) h += 360;\n  if (h >= 345 || h < 15) return 'S';             // 赤\n  if (h < 42) return 'A';                         // オレンジ\n  if (h >= 180 && h < 260) return 'X';            // 青・水色\n  return null;\n}\n\nconst PRED_RANK_ = { S: 0, A: 1, X: 2 }; // 同じ台番が複数マスあるときの優先（S＞A＞避け）\n\n// 予想タブ：台番マスの背景色から予想を読む\nfunction readPreds_() {\n  const sh = ss_().getSheetByName(PRED_SHEET);\n  const map = {};\n  if (!sh) return map;\n  const rg = sh.getDataRange();\n  const vals = rg.getValues(), bgs = rg.getBackgrounds();\n  for (let i = 0; i < vals.length; i++) {\n    for (let j = 0; j < vals[i].length; j++) {\n      const no = isNo_(vals[i][j]);\n      if (no === null) continue;\n      const g = predGrade_(bgs[i][j]);\n      if (g && (!map[no] || PRED_RANK_[g] < PRED_RANK_[map[no]])) map[no] = g;\n    }\n  }\n  return map;\n}\n\n// 台番ごとの色を決める\nfunction colorFor_(p, r) {\n  const top = (r === 'SS' || r === 'S' || r === 'A');\n  const key = r === 'SS' ? p + '+SS' : p + r;     // 予想 × ランクSS は別の色\n  if (p === 'X' && top) return { color: COLORS[key], kind: 'warn' };\n  if (p && top) return { color: COLORS[key], kind: 'both' };\n  if (p) return { color: COLORS['p' + p], kind: 'pred' };\n  if (r && COLORS['r' + r]) return { color: COLORS['r' + r], kind: 'rank' };\n  return null;\n}\n\nfunction paint_(preds, ranks) {\n  const sh = layoutSheet_();\n  const rg = sh.getDataRange();\n  const vals = rg.getValues(), bgs = rg.getBackgrounds();\n  const fws = rg.getFontWeights(), fcs = rg.getFontColors();\n  const cnt = { both: 0, warn: 0, pred: 0, rank: 0, reset: 0, star: 0, back: 0 };\n  for (let i = 0; i < vals.length; i++) {\n    for (let j = 0; j < vals[i].length; j++) {\n      const no = isNo_(vals[i][j]);\n      if (no === null) continue;\n      const c = (preds || ranks) ? colorFor_(preds && preds[no], ranks && ranks[no]) : null;\n      if (c) { bgs[i][j] = c.color; cnt[c.kind]++; }\n      else if (RESET_COLOR !== null) { bgs[i][j] = RESET_COLOR; cnt.reset++; }\n      // ★本命＝太字、▽後回し＝灰色の字（このスクリプトが付けた灰色だけ黒に戻す）\n      const aim = ranks ? AIM_[no] : null;\n      fws[i][j] = aim === 'star' ? 'bold' : 'normal';\n      if (aim === 'back') fcs[i][j] = BACK_FONT;\n      else if (String(fcs[i][j]).toLowerCase() === BACK_FONT) fcs[i][j] = '#000000';\n      if (aim) cnt[aim]++;\n    }\n  }\n  rg.setBackgrounds(bgs);\n  rg.setFontWeights(fws);\n  rg.setFontColors(fcs);\n  cnt.sheet = sh.getName();\n  return cnt;\n}\n\n// ===== メニューの処理 =====\n\nfunction makePredSheet() {\n  const ui = SpreadsheetApp.getUi();\n  if (ss_().getSheetByName(PRED_SHEET)) {\n    ui.alert('「' + PRED_SHEET + '」はもうあります。そのタブで予想を塗ってください。');\n    return;\n  }\n  const src = layoutSheet_();\n  const sh = src.copyTo(ss_()).setName(PRED_SHEET);\n  // 台番マスを白にしておく（ランクの色が残っていると予想と区別できないため）\n  const rg = sh.getDataRange();\n  const vals = rg.getValues(), bgs = rg.getBackgrounds();\n  for (let i = 0; i < vals.length; i++)\n    for (let j = 0; j < vals[i].length; j++)\n      if (isNo_(vals[i][j]) !== null) bgs[i][j] = '#ffffff';\n  rg.setBackgrounds(bgs);\n  sh.activate();\n  ui.alert('「' + PRED_SHEET + '」を作りました。\\n台番マスを 予想S → 赤、予想A → オレンジ、避けたい台 → 青 で塗ってください。');\n}\n\n// 色付けの本体（メニューとスマホ用ボタンの両方から使う）\nfunction runColor_() {\n  const ranks = readRanks_(), preds = readPreds_();\n  const nr = Object.keys(ranks).length, np = Object.keys(preds).length;\n  if (!nr && !np) {\n    return { ok: false, msg: 'ランクも予想も見つかりません（「' + RANK_SHEET + '」のA列＝台番・B列＝S〜E、「' + PRED_SHEET + '」を赤・オレンジ・青で塗る）' };\n  }\n  const c = paint_(preds, ranks);\n  return { ok: true, sheet: c.sheet, msg:\n    '★重なり ' + c.both + ' / ⚠避けたいのにSS/S/A ' + c.warn + ' / 予想だけ ' + c.pred + ' / ランクだけ ' + c.rank +\n    '（★本命 ' + c.star + ' / ▽後回し ' + c.back + '。ランク表 ' + nr + ' 台・予想 ' + np + ' 台）' };\n}\n\nfunction colorAll() {\n  const res = runColor_();\n  if (!res.ok) { SpreadsheetApp.getUi().alert(res.msg); return; }\n  ss_().toast(res.msg, '🎨 ' + STORE_NAME + '「' + res.sheet + '」', 6);\n}\n\nfunction clearRankColors() {\n  const c = paint_(null, null);\n  ss_().toast('「' + c.sheet + '」の台番 ' + c.reset + ' マスの色を消しました', '🎨 ' + STORE_NAME, 5);\n}\n\nfunction showLegend() {\n  SpreadsheetApp.getUi().alert('色の見方',\n    '自分の予想\\n　S … 赤 / A … オレンジ / 避けたい … 青\\n\\n' +\n    'ランク\\n　SS … 濃い緑（別格）/ S … 緑 / A … 黄緑 / B … 黄色 / C〜E … 灰\\n\\n' +\n    '★ 重なり（予想 × ランク）\\n' +\n    '　予想S × ランクSS … 濃いマゼンタ（最強の上）\\n' +\n    '　予想A × ランクSS … 濃い紫\\n' +\n    '　予想S × ランクS … 濃いピンク（最強）\\n' +\n    '　予想S × ランクA … 薄いピンク\\n' +\n    '　予想A × ランクS … 紫\\n' +\n    '　予想A × ランクA … 薄い紫\\n\\n' +\n    '⚠ 避けたい × ランクSS/S/A … 茶色（要注意）\\n\\n' +\n    '狙い（同じ機種の中）\\n　★本命 … 台番が太字 / ▽後回し … 台番が灰色の字',\n    SpreadsheetApp.getUi().ButtonSet.OK);\n}\n"; // v0.4.22：持ち主が実際に使っている「ランク × 自分の予想」版に差し替え（SS・狙い列に対応）
+export const SHEET_COLOR_SCRIPT = "/**\n * 配置図に「ランク × 自分の予想」を色分けする（Google Apps Script）\n *\n * 使い方\n *   1) メニュー「🎨 店名」→「① 予想タブを作る」… 配置図をコピーして「配置図（予想）」を作る（最初の1回だけ）\n *   2) 「配置図（予想）」で台番マスを手で塗る：予想S＝赤、予想A＝オレンジ、避けたい台＝青\n *   3) アプリの書き出しを「ランク」タブの A1 に貼る（毎回上書き）\n *   4) メニュー「② 色をつける（ランク＋予想）」\n *\n * 📱 スマホアプリでは（メニューが出ないので）\n *   ・「ランク」タブの I1 のチェックボックスをタップ → 色がつく（チェックは自動で外れます）\n *   ・「ランク」タブの A・B列に貼り付けた／書き換えたときも自動で色がつく\n *   ・結果は「ランク」タブの J1 に表示されます\n *   ※ チェックボックスはパソコンでスプレッドシートを開いたときに自動で置かれます\n *\n * 配置図の「数字だけのマス」（台番）の背景色だけを変えます。行・列・罫線・文字はそのまま。\n * 優先順位： 重なり（予想S/A かつ ランクSS/S/A） ＞ 予想だけ ＞ ランクだけ\n * 覚え方： 自分の予想＝赤（S）・オレンジ（A）・青（避けたい）\n *         ランク＝濃い緑（SS）・緑（S）・黄緑（A）・黄色（B）・灰（C〜E）\n *         重なり（予想S/A × ランクS/A）＝ピンク・紫 / 予想S/A × ランクSS＝濃いマゼンタ・濃い紫\n *         避けたいのにランクSS/S/A＝茶色（要注意）\n *\n * 2026-12-17：アプリ v0.4.21 のランク「SS」（新台開放初日・8のつく日の全台系率1位・アクキー×マイジャグ）に対応\n * 2026-12-17：アプリ v0.4.22 の「狙い」列（E列：★本命／▽後回し）に対応。★本命＝台番を太字、▽後回し＝台番を灰色の字\n * 2026-12-21：v0.4.24 の「★★超本命」＝台番を太字＋下線\n *            （罫線には触りません。「色を消す」で背景・太字・灰色の字が元に戻ります。配置図の台番マスの太字は毎回いったん普通に戻ります）\n */\n\n// ===== 店の設定（玉屋本店用・変更不要）=====\nconst STORE_NAME = '玉屋';\nconst MIN_NO = 100, MAX_NO = 9999;  // 台番とみなす数字の範囲\n\n// ===== タブ名 =====\nconst LAYOUT_SHEET = '';            // 配置図のタブ名。空なら「ランク」「配置図（予想）」以外で一番左のタブ\nconst RANK_SHEET = 'ランク';        // アプリの書き出しを貼るタブ\nconst PRED_SHEET = '配置図（予想）'; // 自分の予想を塗るタブ\n\n// 📱 スマホ用ボタンの場所（「ランク」タブ）\nconst BTN_LABEL_CELL = 'H1';        // 「📱色をつける→」の文字\nconst BTN_CELL = 'I1';              // チェックボックス\nconst STATUS_CELL = 'J1';           // 結果の表示\nconst BTN_LABEL = '📱色をつける→';\n\n// 予想タブで使う色（これ以外でも、赤っぽい色→S、オレンジっぽい色→A、青っぽい色→避け と自動で判定）\nconst PRED_PAINT = { S: '#ff6b6b', A: '#ffa94d', X: '#4dabf7' };\n\n// ===== 配置図（本体）の色（好みで変更可）=====\nconst COLORS = {\n  // ★ 重なり：予想 × ランク（左が予想、右がランク）\n  SS: '#f06595', // 予想S × ランクS … 濃いピンク（最強）\n  SA: '#fcc2d7', // 予想S × ランクA … 薄いピンク\n  AS: '#b197fc', // 予想A × ランクS … 紫\n  AA: '#e5dbff', // 予想A × ランクA … 薄い紫\n  XS: '#b5835a', // 避けたい × ランクS … 茶色（要注意）\n  XA: '#b5835a', // 避けたい × ランクA … 茶色（要注意）\n  // ★ 重なり：予想 × ランクSS（v0.4.21〜）\n  'S+SS': '#c2255c', // 予想S × ランクSS … 濃いマゼンタ（最強の上）\n  'A+SS': '#7950f2', // 予想A × ランクSS … 濃い紫\n  'X+SS': '#b5835a', // 避けたい × ランクSS … 茶色（要注意）\n  // 自分の予想だけ（ランクはB以下 or なし）\n  pS: '#ff6b6b', // 赤\n  pA: '#ffa94d', // オレンジ\n  pX: '#4dabf7', // 避けたい … 青\n  // ランクだけ（予想なし）\n  rSS: '#2f9e44', // 濃い緑（別格）\n  rS: '#51cf66', // 緑\n  rA: '#c0eb75', // 黄緑\n  rB: '#ffec99', // 黄色\n  rC: '#dee2e6', // 灰\n  rD: '#dee2e6', // 灰\n  rE: '#dee2e6', // 灰\n};\nconst RESET_COLOR = '#ffffff';      // どれにも当てはまらない台番マスの色（前回の色を消す）。消したくなければ null\n\n// ------------------------------------------------------------\n\nfunction onOpen() {\n  SpreadsheetApp.getUi().createMenu('🎨 ' + STORE_NAME)\n    .addItem('① 予想タブを作る（配置図をコピー）', 'makePredSheet')\n    .addItem('② 色をつける（ランク＋予想）', 'colorAll')\n    .addSeparator()\n    .addItem('凡例を見る', 'showLegend')\n    .addItem('色を消す（台番のマスだけ）', 'clearRankColors')\n    .addItem('📱 スマホ用ボタンを置き直す', 'setupMobileButton')\n    .addToUi();\n  try { setupMobileButton_(); } catch (err) {}\n}\n\n// 📱 「ランク」タブにチェックボックスを置く（無ければ「ランク」タブも作る）\nfunction setupMobileButton_() {\n  const ss = ss_();\n  let sh = ss.getSheetByName(RANK_SHEET);\n  if (!sh) {\n    const cur = ss.getActiveSheet();\n    sh = ss.insertSheet(RANK_SHEET, ss.getNumSheets());\n    if (cur) cur.activate();\n  }\n  const label = sh.getRange(BTN_LABEL_CELL);\n  if (label.getValue() !== BTN_LABEL) label.setValue(BTN_LABEL).setFontWeight('bold');\n  const b = sh.getRange(BTN_CELL);\n  const dv = b.getDataValidation();\n  if (!dv || dv.getCriteriaType() !== SpreadsheetApp.DataValidationCriteria.CHECKBOX) b.insertCheckboxes();\n  return sh;\n}\n\nfunction setupMobileButton() {\n  setupMobileButton_();\n  ss_().toast('「' + RANK_SHEET + '」タブの ' + BTN_CELL + ' にチェックボックスを置きました', '📱 ' + STORE_NAME, 5);\n}\n\n// 📱 スマホアプリでも動く：チェックボックスをタップ、またはA・B列を貼り付け／編集したとき\nfunction onEdit(e) {\n  if (!e || !e.range) return;\n  const sh = e.range.getSheet();\n  if (sh.getName() !== RANK_SHEET) return;\n  const b = sh.getRange(BTN_CELL);\n  const isBtn = e.range.getRow() === b.getRow() && e.range.getColumn() === b.getColumn() &&\n                e.range.getNumRows() === 1 && e.range.getNumColumns() === 1;\n  if (isBtn) {\n    if (String(e.value).toUpperCase() !== 'TRUE') return;\n  } else if (e.range.getColumn() > 2) {\n    return;                                       // A・B列以外の編集は無視\n  }\n  const res = runColor_();\n  sh.getRange(STATUS_CELL).setValue(\n    (res.ok ? '✅ ' : '⚠ ') + Utilities.formatDate(new Date(), 'Asia/Tokyo', 'M/d HH:mm') + '  ' + res.msg);\n  if (isBtn) b.setValue(false);\n}\n\nfunction ss_() { return SpreadsheetApp.getActiveSpreadsheet(); }\n\nfunction layoutSheet_() {\n  if (LAYOUT_SHEET) return ss_().getSheetByName(LAYOUT_SHEET);\n  return ss_().getSheets().find(function (s) {\n    const n = s.getName();\n    return n !== RANK_SHEET && n !== PRED_SHEET;\n  });\n}\n\nfunction isNo_(v) {\n  const t = String(v).trim();\n  if (!/^\\d+$/.test(t)) return null;\n  const n = parseInt(t, 10);\n  return n >= MIN_NO && n <= MAX_NO ? n : null;\n}\n\n// ランク表：A列＝台番、B列＝SS・S〜E、E列＝狙い（★本命／▽後回し）\nconst AIM_ = {};\nfunction readRanks_() {\n  const sh = ss_().getSheetByName(RANK_SHEET);\n  const map = {};\n  Object.keys(AIM_).forEach(function (k) { delete AIM_[k]; });\n  if (!sh) return map;\n  sh.getDataRange().getValues().forEach(function (r) {\n    const no = parseInt(String(r[0]).trim(), 10);\n    const g = String(r[1]).trim().toUpperCase();\n    if (no && /^(SS|[SABCDE])$/.test(g)) {\n      map[no] = g;\n      const a = String(r[4] || '').trim();\n      if (a.indexOf('★★') === 0) AIM_[no] = 'super'; else if (a.indexOf('★') === 0) AIM_[no] = 'star'; else if (a.indexOf('▽') === 0) AIM_[no] = 'back';\n    }\n  });\n  return map;\n}\nconst BACK_FONT = '#868e96';        // ▽後回しの台番の字の色（灰色）\n\n// 背景色 → 'S'（赤っぽい） / 'A'（オレンジっぽい） / 'X'（青っぽい＝避けたい） / null\nfunction predGrade_(hex) {\n  hex = String(hex || '').toLowerCase();\n  if (hex === PRED_PAINT.S) return 'S';\n  if (hex === PRED_PAINT.A) return 'A';\n  if (hex === PRED_PAINT.X) return 'X';\n  const m = /^#([0-9a-f]{6})$/.exec(hex);\n  if (!m) return null;\n  const n = parseInt(m[1], 16);\n  const r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;\n  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min, l = (max + min) / 2;\n  if (d < 0.1 || l > 0.95) return null;           // 白・灰色・ほぼ白は無視\n  let h;\n  if (max === r) h = ((g - b) / d) % 6;\n  else if (max === g) h = (b - r) / d + 2;\n  else h = (r - g) / d + 4;\n  h *= 60; if (h < 0) h += 360;\n  if (h >= 345 || h < 15) return 'S';             // 赤\n  if (h < 42) return 'A';                         // オレンジ\n  if (h >= 180 && h < 260) return 'X';            // 青・水色\n  return null;\n}\n\nconst PRED_RANK_ = { S: 0, A: 1, X: 2 }; // 同じ台番が複数マスあるときの優先（S＞A＞避け）\n\n// 予想タブ：台番マスの背景色から予想を読む\nfunction readPreds_() {\n  const sh = ss_().getSheetByName(PRED_SHEET);\n  const map = {};\n  if (!sh) return map;\n  const rg = sh.getDataRange();\n  const vals = rg.getValues(), bgs = rg.getBackgrounds();\n  for (let i = 0; i < vals.length; i++) {\n    for (let j = 0; j < vals[i].length; j++) {\n      const no = isNo_(vals[i][j]);\n      if (no === null) continue;\n      const g = predGrade_(bgs[i][j]);\n      if (g && (!map[no] || PRED_RANK_[g] < PRED_RANK_[map[no]])) map[no] = g;\n    }\n  }\n  return map;\n}\n\n// 台番ごとの色を決める\nfunction colorFor_(p, r) {\n  const top = (r === 'SS' || r === 'S' || r === 'A');\n  const key = r === 'SS' ? p + '+SS' : p + r;     // 予想 × ランクSS は別の色\n  if (p === 'X' && top) return { color: COLORS[key], kind: 'warn' };\n  if (p && top) return { color: COLORS[key], kind: 'both' };\n  if (p) return { color: COLORS['p' + p], kind: 'pred' };\n  if (r && COLORS['r' + r]) return { color: COLORS['r' + r], kind: 'rank' };\n  return null;\n}\n\nfunction paint_(preds, ranks) {\n  const sh = layoutSheet_();\n  const rg = sh.getDataRange();\n  const vals = rg.getValues(), bgs = rg.getBackgrounds();\n  const fws = rg.getFontWeights(), fcs = rg.getFontColors(), fls = rg.getFontLines();\n  const cnt = { both: 0, warn: 0, pred: 0, rank: 0, reset: 0, super: 0, star: 0, back: 0 };\n  for (let i = 0; i < vals.length; i++) {\n    for (let j = 0; j < vals[i].length; j++) {\n      const no = isNo_(vals[i][j]);\n      if (no === null) continue;\n      const c = (preds || ranks) ? colorFor_(preds && preds[no], ranks && ranks[no]) : null;\n      if (c) { bgs[i][j] = c.color; cnt[c.kind]++; }\n      else if (RESET_COLOR !== null) { bgs[i][j] = RESET_COLOR; cnt.reset++; }\n      // ★本命＝太字、▽後回し＝灰色の字（このスクリプトが付けた灰色だけ黒に戻す）\n      const aim = ranks ? AIM_[no] : null;\n      fws[i][j] = (aim === 'star' || aim === 'super') ? 'bold' : 'normal';\n      fls[i][j] = aim === 'super' ? 'underline' : 'none';\n      if (aim === 'back') fcs[i][j] = BACK_FONT;\n      else if (String(fcs[i][j]).toLowerCase() === BACK_FONT) fcs[i][j] = '#000000';\n      if (aim) cnt[aim]++;\n    }\n  }\n  rg.setBackgrounds(bgs);\n  rg.setFontWeights(fws);\n  rg.setFontColors(fcs);\n  rg.setFontLines(fls);\n  cnt.sheet = sh.getName();\n  return cnt;\n}\n\n// ===== メニューの処理 =====\n\nfunction makePredSheet() {\n  const ui = SpreadsheetApp.getUi();\n  if (ss_().getSheetByName(PRED_SHEET)) {\n    ui.alert('「' + PRED_SHEET + '」はもうあります。そのタブで予想を塗ってください。');\n    return;\n  }\n  const src = layoutSheet_();\n  const sh = src.copyTo(ss_()).setName(PRED_SHEET);\n  // 台番マスを白にしておく（ランクの色が残っていると予想と区別できないため）\n  const rg = sh.getDataRange();\n  const vals = rg.getValues(), bgs = rg.getBackgrounds();\n  for (let i = 0; i < vals.length; i++)\n    for (let j = 0; j < vals[i].length; j++)\n      if (isNo_(vals[i][j]) !== null) bgs[i][j] = '#ffffff';\n  rg.setBackgrounds(bgs);\n  sh.activate();\n  ui.alert('「' + PRED_SHEET + '」を作りました。\\n台番マスを 予想S → 赤、予想A → オレンジ、避けたい台 → 青 で塗ってください。');\n}\n\n// 色付けの本体（メニューとスマホ用ボタンの両方から使う）\nfunction runColor_() {\n  const ranks = readRanks_(), preds = readPreds_();\n  const nr = Object.keys(ranks).length, np = Object.keys(preds).length;\n  if (!nr && !np) {\n    return { ok: false, msg: 'ランクも予想も見つかりません（「' + RANK_SHEET + '」のA列＝台番・B列＝S〜E、「' + PRED_SHEET + '」を赤・オレンジ・青で塗る）' };\n  }\n  const c = paint_(preds, ranks);\n  return { ok: true, sheet: c.sheet, msg:\n    '★重なり ' + c.both + ' / ⚠避けたいのにSS/S/A ' + c.warn + ' / 予想だけ ' + c.pred + ' / ランクだけ ' + c.rank +\n    '（★★超本命 ' + c.super + ' / ★本命 ' + c.star + ' / ▽後回し ' + c.back + '。ランク表 ' + nr + ' 台・予想 ' + np + ' 台）' };\n}\n\nfunction colorAll() {\n  const res = runColor_();\n  if (!res.ok) { SpreadsheetApp.getUi().alert(res.msg); return; }\n  ss_().toast(res.msg, '🎨 ' + STORE_NAME + '「' + res.sheet + '」', 6);\n}\n\nfunction clearRankColors() {\n  const c = paint_(null, null);\n  ss_().toast('「' + c.sheet + '」の台番 ' + c.reset + ' マスの色を消しました', '🎨 ' + STORE_NAME, 5);\n}\n\nfunction showLegend() {\n  SpreadsheetApp.getUi().alert('色の見方',\n    '自分の予想\\n　S … 赤 / A … オレンジ / 避けたい … 青\\n\\n' +\n    'ランク\\n　SS … 濃い緑（別格）/ S … 緑 / A … 黄緑 / B … 黄色 / C〜E … 灰\\n\\n' +\n    '★ 重なり（予想 × ランク）\\n' +\n    '　予想S × ランクSS … 濃いマゼンタ（最強の上）\\n' +\n    '　予想A × ランクSS … 濃い紫\\n' +\n    '　予想S × ランクS … 濃いピンク（最強）\\n' +\n    '　予想S × ランクA … 薄いピンク\\n' +\n    '　予想A × ランクS … 紫\\n' +\n    '　予想A × ランクA … 薄い紫\\n\\n' +\n    '⚠ 避けたい × ランクSS/S/A … 茶色（要注意）\\n\\n' +\n    '狙い（同じ機種の中）\\n　★★超本命 … 台番が太字＋下線 / ★本命 … 台番が太字 / ▽後回し … 台番が灰色の字',\n    SpreadsheetApp.getUi().ButtonSet.OK);\n}\n"; // v0.4.22：持ち主が実際に使っている「ランク × 自分の予想」版に差し替え（SS・狙い列に対応）
 export const SHEET_COLOR_NAMES = { SS: "濃い緑", S: "緑", A: "黄緑", B: "黄色", C: "灰", D: "灰", E: "灰" }; // v0.4.20：11/30に変えた見やすい色（赤・オレンジは自分の予想用に空ける）。v0.4.21：SS（濃い紫）を追加し、EをDより濃い灰に
 const GRADE_COLORS = { SS: "#7c4dff", S: "#f2d24b", A: "#9ece6a", B: "#4fd1c5", C: "#7aa2f7", D: "#c7cbd4", E: "#e5697a" };
 const SLUMP_TAGS = { "粘られ凹み": { t: "🔥📉粘られ凹み", c: "#7aa2f7" }, "凹み": { t: "📉凹み", c: "#7aa2f7" }, "好調": { t: "📈好調", c: "#e5697a" }, "SAO2中盤": { t: "🎯前5日中盤", c: "#9ece6a" }, "SAO2凹み避け": { t: "⚠️凹み避け", c: "#e8b34c" } };
-const PICK_BADGES = { "強日列角端": { t: "🎯強日・列角の機種端", c: "#4fd1c5" }, "6連敗+": { t: "🔥6連敗+", c: "#9ece6a" }, "昨日誤爆": { t: "⚠️昨日誤爆", c: "#e8b34c" }, "即ヤメ勝": { t: "⚠️即ヤメ勝", c: "#8b93a3" } };
+const PICK_BADGES = { "通路側角": { t: "📍通路側の角", c: "#4fd1c5" }, "強日列角端": { t: "🎯強日・列角の機種端", c: "#4fd1c5" }, "6連敗+": { t: "🔥6連敗+", c: "#9ece6a" }, "昨日誤爆": { t: "⚠️昨日誤爆", c: "#e8b34c" }, "即ヤメ勝": { t: "⚠️即ヤメ勝", c: "#8b93a3" } };
 const PALETTE = ["#e8b34c", "#4fd1c5", "#e5697a", "#7aa2f7", "#9ece6a", "#bb9af7", "#f6a04d", "#5fd3bc", "#e0af68", "#7dcfff"];
 function fiveBandColor(v) {
   if (v >= 75) return "#e5697a";
@@ -3036,13 +3126,13 @@ export default function App() {
       const o = mk ? estOf.get(mk) : null;
       it.ptGrade = it.grade;
       const sa = slotAdjOf(it, { strongT, wdT }); it.slotAdj = sa.adj; it.slotWhy = sa.why;
-      if (o) { it.modelEst = o.est; it.pred = Math.max(0.05, Math.min(0.9, o.est + sa.adj + PRED_PTS_WEIGHT * it.points)); it.grade = predToGrade(it.pred); } else { it.modelEst = null; it.pred = null; }
+      if (o) { it.modelEst = o.est; it.pred = Math.max(0.05, Math.min(AT5_RE.test(it.model || "") ? AT5_CAP : 0.9, o.est + sa.adj + PRED_PTS_WEIGHT * it.points)); it.grade = predToGrade(it.pred); } else { it.modelEst = null; it.pred = null; }
       const ss = ssInfo ? ssInfo.reasonOf(mk, it.model) : null;
       if (ss) { it.grade = "SS"; it.ssReason = ss; }
     });
     // v0.4.21：並び順は SS → 機種の見通し → 同じ機種の中では予想勝率（台の補正込み）→ SAO2は前5日の真ん中寄り／ほかは前3日の凹み順
     const midDist = (x) => (x.rk_s5 === undefined ? 9 : Math.abs(x.rk_s5 - 0.5));
-    const tierRank = (x) => (x.seat && x.seat.tier === "star" ? 0 : x.seat && x.seat.tier === "back" ? 2 : 1);
+    const tierRank = (x) => (x.seat && x.seat.tier === "super" ? -1 : x.seat && x.seat.tier === "star" ? 0 : x.seat && x.seat.tier === "back" ? 2 : 1);
     pick.list.sort((a, b) => ((b.grade === "SS") - (a.grade === "SS")) || ((b.modelEst ?? b.pred ?? -1) - (a.modelEst ?? a.pred ?? -1)) || (tierRank(a) - tierRank(b)) || ((b.pred ?? -1) - (a.pred ?? -1)) || (a.sao && b.sao ? midDist(a) - midDist(b) : ((a.s3 ?? 1e9) - (b.s3 ?? 1e9))) || b.points - a.points || a.no - b.no);
     // v0.4.17：SAO2の🔍（前回の強い日の上位台）は、10/27以降の強い日9回で再現しなかったので外した（12/14解析）
     return { ctx, learned, pick };
@@ -3343,6 +3433,15 @@ export default function App() {
   }, [viewMode, ovr, effOutlookDate, eventsOn, isTargetOn, resolve, weekPlay, weekRecMap, isStrong]);
   // v0.4.23：抽選が少ない日だけ、今週（月曜〜前日）よく回されている上位15%の機種（✓登録なし）に🔥
   //   12/17エクスポート：101日・584機種日で店全体より +3.6pt（95%範囲 +1.8〜+5.4、前+2.2/中+4.5/新+5.9）。全部の日だと10/27以降は効かないのでランクには入れない
+  // v0.4.25：🧊今週（月曜〜前日）の回され方が下位15%の機種。12/21エクスポート：残りの日の勝率が直近30日より −2.6pt（−4.0〜−1.1、前半−3.3/後半−2.5）
+  const weekCold = useMemo(() => {
+    if (!outlook || !effOutlookDate) return new Set();
+    const ws = weekStartOf2(effOutlookDate);
+    const keys = new Set(); Object.keys(ovr).filter((d) => d >= ws && d < effOutlookDate).forEach((d) => (ovr[d].modelRows || []).forEach((r) => { if (!r.isVariety && r.total >= 3) keys.add(resolve(r.name)); }));
+    const vals = [...keys].map((k) => [k, weekPlayRec.rangeOf(k, ws, effOutlookDate).v]).filter((x) => x[1] !== null).sort((a, b) => a[1] - b[1]);
+    if (vals.length < 10) return new Set();
+    return new Set(vals.filter((x, i) => (i + 0.5) / vals.length <= 0.15).map((x) => x[0]));
+  }, [outlook, effOutlookDate, ovr, resolve, weekPlayRec]);
   const hiddenTop = useMemo(() => {
     if (!outlook || !effOutlookDate) return new Set();
     if (eventsOn(effOutlookDate).some((e) => CROWD_EVENTS.includes(e))) return new Set();
@@ -3570,7 +3669,7 @@ export default function App() {
           {pages.length > 0 && rawDates.length > 0 && (
             <div style={S.card}>
               <div style={S.h}>🎨 スプレッドシートに色付け（ピックアップのランク）</div>
-              <div style={S.note}>全ページのピックアップのランク（台番・ランク・狙い）を書き出します。スプレッドシートの「ランク」タブのA1に貼り、メニュー「🎨 玉屋 → ② 色をつける（ランク＋予想）」（スマホは「ランク」タブのI1のチェック）で、配置図の台番のマスに色がつきます（行・列・罫線はそのまま）。ランクの色：{Object.entries(SHEET_COLOR_NAMES).map(([g, c]) => `${g}${c}`).join("・")}。自分の予想（赤・オレンジ・青）と重なるとピンク・紫・茶色。★本命は台番が太字、▽後回しは灰色の字。初回だけ、拡張機能 → Apps Script にスクリプトを貼って保存してください。</div>
+              <div style={S.note}>全ページのピックアップのランク（台番・ランク・狙い）を書き出します。スプレッドシートの「ランク」タブのA1に貼り、メニュー「🎨 玉屋 → ② 色をつける（ランク＋予想）」（スマホは「ランク」タブのI1のチェック）で、配置図の台番のマスに色がつきます（行・列・罫線はそのまま）。ランクの色：{Object.entries(SHEET_COLOR_NAMES).map(([g, c]) => `${g}${c}`).join("・")}。自分の予想（赤・オレンジ・青）と重なるとピンク・紫・茶色。★★超本命は台番が太字＋下線、★本命は太字、▽後回しは灰色の字。初回だけ、拡張機能 → Apps Script にスクリプトを貼って保存してください。</div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "8px 0" }}>
                 <button disabled={rankBusy} onClick={() => { setRankBusy(true); setTimeout(buildRankExport, 30); }} style={chipBtn(false)}>{rankBusy ? "作成中…" : "① ランクを作る"}</button>
                 {rankExport && <button onClick={() => copyText(rankExport.text, "ランク")} style={chipBtn(true)}>② ランクをコピー</button>}
@@ -4049,7 +4148,7 @@ export default function App() {
                       {h.days.length > 8 && <div style={{ fontSize: 11, color: "#5a6272" }}>ほか{h.days.length - 8}回（主役あり{h.days.slice(8).filter((x) => x.list.length).length}回）</div>}
                     </div>
                   ))}
-                  <div style={{ fontSize: 11, color: "#8b93a3", margin: "4px 0 6px", lineHeight: 1.6 }}>⭐店のオススメ：{outlook.rec.registered ? `この週は${outlook.rec.registered}機種を登録済み` : "この週はまだ登録なし（共通設定で登録）"}。見通しに{outlook.rec.lift >= 0 ? "+" : ""}{(outlook.rec.lift * 100).toFixed(1)}%（{outlook.rec.measured === null ? "まだ登録の実績が無いので10/28の分析値+5%" : `登録した週の実績${outlook.rec.measured >= 0 ? "+" : ""}${(outlook.rec.measured * 100).toFixed(1)}%・${outlook.rec.days}機種日を反映`}）。⚡＝前日は1台爆裂型（勝率はいつも通りで平均差枚だけ高い。翌日は機種のいつもより約−2pt）。🔥＝抽選が少ない日で、今週よく回されている上位15%の機種（✓登録なし。店全体より約+3.6pt）。🔄＝今週（月曜から前日まで）いつもより回されている機種（データからの推測{outlook.linear ? "。学習モデルの材料に含む" : "、+3.5%"}）。</div>
+                  <div style={{ fontSize: 11, color: "#8b93a3", margin: "4px 0 6px", lineHeight: 1.6 }}>⭐店のオススメ：{outlook.rec.registered ? `この週は${outlook.rec.registered}機種を登録済み` : "この週はまだ登録なし（共通設定で登録）"}。見通しに{outlook.rec.lift >= 0 ? "+" : ""}{(outlook.rec.lift * 100).toFixed(1)}%（{outlook.rec.measured === null ? "まだ登録の実績が無いので10/28の分析値+5%" : `登録した週の実績${outlook.rec.measured >= 0 ? "+" : ""}${(outlook.rec.measured * 100).toFixed(1)}%・${outlook.rec.days}機種日を反映`}）。⚡＝前日は1台爆裂型（勝率はいつも通りで平均差枚だけ高い。翌日は機種のいつもより約−2pt）。🔥＝抽選が少ない日で、今週よく回されている上位15%の機種（✓登録なし。店全体より約+3.6pt）。🧊＝今週あまり回されていない下位15%の機種（直近30日より約−2.6pt）。🔄＝今週（月曜から前日まで）いつもより回されている機種（データからの推測{outlook.linear ? "。学習モデルの材料に含む" : "、+3.5%"}）。</div>
                   {outlook.linear ? <div style={{ fontSize: 11, color: "#8b93a3", margin: "0 0 6px", lineHeight: 1.6 }}>🧮見通し＝学習モデル（前日までの{outlook.linear.days}日・{outlook.linear.rows}件から毎回学び直し）。材料：機種のいつもの勝率（新機種の導入初日は除く）・直近30/7/3日・前日・その日の全イベントの過去勝率・イベント×機種の種類（ジャグラー/沖ドキ/AT）の過去勝率・そのイベントでの全台系率・直近30日と比べた稼働・月火の回され方・店全体の直近3日・月初/月末/店休日明け/曜日・3*3の対象など（v0.4.21）。12/17エクスポートの検証（6/18〜12/14、前日までで予想）：5台以上の機種の毎日1位の勝率は、日ごとの平均で52.2%（v0.4.20のモデル50.2%、10/27以降は49.3%と46.1%）、全台まとめると53.9%（同54.1%）。3〜4台の機種は勝率が大きく振れます。「旧」は前のやり方の数字、下の内訳は参考。{outlook.strongTarget ? "💪＝強い日に初当たりが良くなるAT機（北斗・吉宗）。" : ""}</div>
                     : <div style={{ fontSize: 11, color: "#5a6272", margin: "0 0 6px" }}>（データが{LIN_MIN_DATES}日分たまるまでは旧方式の見通しです）</div>}
                   <div style={{ fontSize: 11, color: "#8b93a3", margin: "4px 0 6px" }}>{outlook.linear ? "旧" : ""}見通し＝その機種のいつもの勝率に、今日の条件（{outlook.conds.map((c) => `${c.label}${c.days}日`).join("・")}{" "}／🎯対象）で過去どうだったかを日数に応じて足したもの。勝率＝差枚プラスの台の割合。</div>
@@ -4059,7 +4158,7 @@ export default function App() {
                       return (
                         <div key={m.key} style={{ background: "#12161d", border: `1px solid ${d >= 0.08 ? "#4a5a2a" : d <= -0.08 ? "#5a2a33" : "#232b37"}`, borderRadius: 6, padding: "7px 9px" }}>
                           <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", fontSize: 12 }}>
-                            <span>{m.isRec && <span>⭐</span>}{m.strongHit && <span title={m.strongHit.label}>💪</span>}{m.isTarget && <span style={{ color: "#e8b34c" }}>🎯</span>}{m.week && m.week.level === "hot" && <span>🔄</span>}{m.shuyaku > 0 && <span style={{ color: "#f2d24b" }}>👑{m.shuyaku}</span>}{m.burst && <span title="前日は1台爆裂型（勝率はいつも通りで平均差枚だけ高い）。翌日は機種のいつもより約−2pt">⚡</span>}{hiddenTop.has(m.key) && <span title="抽選が少ない日で、今週よく回されている上位15%（✓登録なし）。店全体より約+3.6pt">🔥</span>} {m.name}<span style={{ color: "#5a6272" }}>（{m.total}台）</span></span>
+                            <span>{m.isRec && <span>⭐</span>}{m.strongHit && <span title={m.strongHit.label}>💪</span>}{m.isTarget && <span style={{ color: "#e8b34c" }}>🎯</span>}{m.week && m.week.level === "hot" && <span>🔄</span>}{m.shuyaku > 0 && <span style={{ color: "#f2d24b" }}>👑{m.shuyaku}</span>}{m.burst && <span title="前日は1台爆裂型（勝率はいつも通りで平均差枚だけ高い）。翌日は機種のいつもより約−2pt">⚡</span>}{hiddenTop.has(m.key) && <span title="抽選が少ない日で、今週よく回されている上位15%（✓登録なし）。店全体より約+3.6pt">🔥</span>}{weekCold.has(m.key) && <span title="今週あまり回されていない下位15%。直近30日より約−2.6pt">🧊</span>} {m.name}<span style={{ color: "#5a6272" }}>（{m.total}台）</span></span>
                             <span className="mono">見通し <b style={{ color: d >= 0.05 ? "#9ece6a" : d <= -0.05 ? "#e5697a" : "#c7cbd4" }}>{Math.round(m.est * 100)}%</b><span style={{ color: "#5a6272" }}>　いつも{Math.round(m.base * 100)}%{m.lin && <span>　旧{Math.round(m.estOld * 100)}%</span>}</span></span>
                           </div>
                           <div style={{ fontSize: 11, color: "#8b93a3", marginTop: 3, lineHeight: 1.7 }}>
@@ -4509,7 +4608,7 @@ export default function App() {
                     </div>
                     {(() => { const hit = Object.keys(PICKUP_RELIABILITY).filter((n) => pageNameKeys.has(resolve(n))).map((n) => PICKUP_RELIABILITY[n]); return hit.length ? <div style={{ fontSize: 12, color: "#e8b34c", background: "rgba(232,179,76,0.08)", border: "1px solid #5a4a2a", borderRadius: 6, padding: "7px 9px", marginBottom: 10, lineHeight: 1.6 }}>⚠️ 参考表示：{hit.join(" ")}</div> : null; })()}
                     {engine.learned.weights.size === 0 && <div style={{ fontSize: 12, color: "#e8b34c", marginBottom: 10 }}>データ蓄積中です。サンプル数がそろったパターンから順に点数が付きます（それまでは全台0pt）。</div>}
-                    {(() => { const st = engine.pick.list.filter((p) => p.seat && p.seat.tier === "star"); if (!st.length) return null; const byM = new Map(); st.forEach((p) => { const k = isMultiModel ? (engine.ctx.machines.get(p.key) || {}).model || "" : ""; if (!byM.has(k)) byM.set(k, []); byM.get(k).push(p.no); }); return <div style={{ fontSize: 12, color: "#4fd1c5", background: "rgba(79,209,197,0.08)", border: "1px solid #2a4a48", borderRadius: 6, padding: "6px 9px", marginBottom: 8, lineHeight: 1.6 }}>🎯 ★本命（同じ機種の中で先に座る台）：{[...byM.entries()].map(([k, nos]) => <span key={k} style={{ marginRight: 8, display: "inline-block" }}>{k ? `${k} ` : ""}<b className="mono">{nos.slice(0, 10).join("・")}</b>番</span>)}<div style={{ fontSize: 11, color: "#8b93a3" }}>ランクとは別の目安。同じ機種の中で★本命は▽後回しより勝率が高めでした（SAO2 +6pt・ジャグラー +4pt・AT機 +2pt、12/17エクスポート）。</div></div>; })()}
+                    {(() => { const st = engine.pick.list.filter((p) => p.seat && (p.seat.tier === "star" || p.seat.tier === "super")); if (!st.length) return null; const byM = new Map(); st.forEach((p) => { const k = isMultiModel ? (engine.ctx.machines.get(p.key) || {}).model || "" : ""; if (!byM.has(k)) byM.set(k, []); byM.get(k).push(p.seat.tier === "super" ? `${p.no}★★` : p.no); }); return <div style={{ fontSize: 12, color: "#4fd1c5", background: "rgba(79,209,197,0.08)", border: "1px solid #2a4a48", borderRadius: 6, padding: "6px 9px", marginBottom: 8, lineHeight: 1.6 }}>🎯 ★本命（同じ機種の中で先に座る台）：{[...byM.entries()].map(([k, nos]) => <span key={k} style={{ marginRight: 8, display: "inline-block" }}>{k ? `${k} ` : ""}<b className="mono">{nos.slice(0, 10).join("・")}</b>番</span>)}<div style={{ fontSize: 11, color: "#8b93a3" }}>ランクとは別の目安（★★＝超本命）。同じ機種のほかの台より、★★超本命は+3pt・+190枚（AT機）、SAO2の★は+5pt、ジャグラーの★は+3pt高めでした（12/21エクスポート）。</div></div>; })()}
                     <div className="scrollbar" style={{ maxHeight: 560, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8 }}>
                       {engine.pick.list.map((p) => {
                         const m = engine.ctx.machines.get(p.key);
@@ -4521,7 +4620,7 @@ export default function App() {
                               <span className="mono" style={{ minWidth: 22, height: 22, lineHeight: "22px", textAlign: "center", borderRadius: 999, padding: p.grade === "SS" ? "0 5px" : 0, fontWeight: 800, color: p.grade === "SS" ? "#fff" : "#12161d", background: GRADE_COLORS[p.grade] }}>{p.grade}</span>
                               <span className="mono" style={{ fontWeight: 700, color: "#e8b34c" }}>{machineLabel(m)}</span>
                               {p.ssReason && <span style={{ fontSize: 11, fontWeight: 700, color: "#fff", background: GRADE_COLORS.SS, borderRadius: 999, padding: "1px 8px" }}>{p.ssReason}</span>}
-                              {p.seat && p.seat.tier !== "mid" && <span style={{ fontSize: 11, fontWeight: 700, color: p.seat.tier === "star" ? "#12161d" : "#8b93a3", background: p.seat.tier === "star" ? "#4fd1c5" : "transparent", border: p.seat.tier === "star" ? "none" : "1px solid #3a4150", borderRadius: 999, padding: "1px 8px" }}>{p.seat.label} {p.seat.reason}</span>}
+                              {p.seat && p.seat.tier !== "mid" && <span style={{ fontSize: 11, fontWeight: 700, color: p.seat.tier === "back" ? "#8b93a3" : p.seat.tier === "super" ? "#fff" : "#12161d", background: p.seat.tier === "super" ? "#0ca678" : p.seat.tier === "star" ? "#4fd1c5" : "transparent", border: p.seat.tier === "back" ? "1px solid #3a4150" : "none", borderRadius: 999, padding: "1px 8px" }}>{p.seat.label} {p.seat.reason}</span>}
                               {p.targetEvents && p.targetEvents.length > 0 && <span style={{ fontSize: 11, fontWeight: 700, color: "#12161d", background: "#e8b34c", borderRadius: 999, padding: "1px 8px" }}>🎯 {p.targetEvents.join("、")}の対象</span>}
                               {p.pred !== null && p.pred !== undefined && <span className="mono" style={{ fontSize: 12, fontWeight: 700, color: "#e7e9ee" }}>予想勝率 {Math.round(p.pred * 100)}%</span>}
                               <span className="mono" style={{ fontSize: 12, fontWeight: 700, color: p.points >= 0 ? "#9ece6a" : "#e5697a" }}>{p.points >= 0 ? "+" : ""}{p.points.toFixed(1)}pt</span>
